@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:atta/src/models/top_banner.dart';
 import 'package:atta/src/services/api/api_client.dart';
 import 'package:atta/src/services/api/top_banners_api.dart';
 import 'package:atta/src/services/auth/token_storage.dart';
@@ -49,6 +51,15 @@ class _PendingApi extends _FakeApi {
     afterIds.add(lastId);
     activeStarted.complete();
     return activeResult.future;
+  }
+}
+
+class _SingleBannerApi extends _FakeApi {
+  @override
+  Future<Map<String, dynamic>> active(String lastId) async {
+    afterIds.add(lastId);
+    if (lastId.isNotEmpty) return {'banner': null};
+    return super.active(lastId);
   }
 }
 
@@ -132,5 +143,57 @@ void main() {
 
     expect(banner, isNull);
     expect(api.tracked, isEmpty);
+  });
+
+  test('cached banner is displayed before background refresh completes',
+      () async {
+    final cached = TopBanner(
+      id: 'cached',
+      title: 'Cached',
+      imageUrl: 'https://cdn.example/cached.jpg',
+      targetUrl: '',
+      enabled: true,
+      startAt: DateTime.utc(2026, 9),
+      endAt: DateTime.utc(2026, 10),
+      sortOrder: 1,
+      status: 'active',
+      impressions: 0,
+      clicks: 0,
+    );
+    SharedPreferences.setMockInitialValues({
+      'top_banner_cached_payload_v1': jsonEncode(cached.toMap()),
+      'top_banner_last_id': cached.id,
+    });
+    final api = _PendingApi();
+    final service = TopBannersService(api: api);
+    final preloaded = <String>[];
+
+    final displayed = await service.prepareForDisplay((url) async {
+      preloaded.add(url);
+    });
+
+    expect(displayed?.id, 'cached');
+    expect(service.displayBanner.value?.id, 'cached');
+    expect(preloaded, ['https://cdn.example/cached.jpg']);
+    await api.activeStarted.future;
+
+    api.activeResult.complete(await _FakeApi().active('cached'));
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+    expect(service.displayBanner.value?.id, 'a');
+    expect(preloaded.last, 'https://cdn.example/a.jpg');
+  });
+
+  test('single active banner remains visible when rotation has no next item',
+      () async {
+    SharedPreferences.setMockInitialValues({'top_banner_last_id': 'a'});
+    final api = _SingleBannerApi();
+    final service = TopBannersService(api: api);
+
+    final banner = await service.prepareForDisplay((_) async {});
+
+    expect(banner?.id, 'a');
+    expect(service.displayBanner.value?.id, 'a');
+    expect(api.afterIds, ['a', '', '']);
   });
 }

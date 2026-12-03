@@ -172,6 +172,8 @@ class Listing {
   final String ownerEmail;
   final String ownerName;
   final String? sellerLevel;
+  final double? sellerRatingAverage;
+  final int? sellerRatingCount;
 
   final String title;
   final String description;
@@ -231,6 +233,8 @@ class Listing {
     required this.ownerEmail,
     required this.ownerName,
     this.sellerLevel,
+    this.sellerRatingAverage,
+    this.sellerRatingCount,
     required this.title,
     required this.description,
     required this.category,
@@ -542,6 +546,12 @@ class Listing {
       ownerEmail: (row['owner_email'] ?? '').toString(),
       ownerName: (row['owner_name'] ?? '').toString(),
       sellerLevel: sellerLevel,
+      sellerRatingAverage:
+          (row['rating_avg'] as num? ?? owner['rating_avg'] as num?)
+              ?.toDouble(),
+      sellerRatingCount:
+          (row['rating_count'] as num? ?? owner['rating_count'] as num?)
+              ?.toInt(),
       title: (row['title'] ?? '').toString(),
       description: (row['description'] ?? '').toString(),
       category: category,
@@ -624,6 +634,8 @@ class Listing {
       'owner_name': ownerName,
       'seller_level': sellerLevel,
       'sellerLevel': sellerLevel,
+      'rating_avg': sellerRatingAverage,
+      'rating_count': sellerRatingCount,
       'title': title,
       'description': description,
       'category': category,

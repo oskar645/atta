@@ -57,6 +57,9 @@ class ProfileService {
   final Map<String, Map<String, dynamic>> _profileCache = {};
   final Map<String, DateTime> _profileCachedAt = {};
   final Map<String, Future<Map<String, dynamic>>> _profileInFlight = {};
+  final Map<String, (double, int)> _reviewStatsCache = {};
+  final Map<String, DateTime> _reviewStatsCachedAt = {};
+  final Map<String, Future<(double, int)>> _reviewStatsInFlight = {};
 
   static const Duration _profileCacheTtl = Duration(minutes: 2);
 
@@ -138,6 +141,9 @@ class ProfileService {
     _profileCache.clear();
     _profileCachedAt.clear();
     _profileInFlight.clear();
+    _reviewStatsCache.clear();
+    _reviewStatsCachedAt.clear();
+    _reviewStatsInFlight.clear();
   }
 
   Stream<Map<String, dynamic>> streamProfile(
@@ -404,33 +410,53 @@ class ProfileService {
     }
   }
 
-  Stream<double> streamMyRatingAvg(String uid) {
-    return Stream<double>.fromFuture((() async {
+  Future<(double, int)> _getReviewStats(String uid) async {
+    final id = uid.trim();
+    final cached = _reviewStatsCache[id];
+    final cachedAt = _reviewStatsCachedAt[id];
+    if (cached != null &&
+        cachedAt != null &&
+        DateTime.now().difference(cachedAt) < const Duration(minutes: 2)) {
+      return cached;
+    }
+    final existing = _reviewStatsInFlight[id];
+    if (existing != null) return existing;
+    final future = () async {
       try {
-        final response = await _reviewsApi.listSellerReviews(uid);
+        final response = await _reviewsApi.listSellerReviews(id);
         final items = _extractItems(response);
-        if (items.isEmpty) return 0.0;
         final sum = items.fold<num>(
           0,
           (total, item) => total + ((item['rating'] as num?) ?? 0),
         );
-        return (sum / items.length).toDouble();
+        final result = (
+          items.isEmpty ? 0.0 : (sum / items.length).toDouble(),
+          items.length
+        );
+        _reviewStatsCache[id] = result;
+        _reviewStatsCachedAt[id] = DateTime.now();
+        return result;
       } catch (_) {
-        return 0.0;
+        return cached ?? (0.0, 0);
       }
-    })());
+    }();
+    _reviewStatsInFlight[id] = future;
+    try {
+      return await future;
+    } finally {
+      if (identical(_reviewStatsInFlight[id], future)) {
+        _reviewStatsInFlight.remove(id);
+      }
+    }
   }
 
-  Stream<int> streamMyReviewsCount(String uid) {
-    return Stream<int>.fromFuture((() async {
-      try {
-        final response = await _reviewsApi.listSellerReviews(uid);
-        return _extractItems(response).length;
-      } catch (_) {
-        return 0;
-      }
-    })());
-  }
+  (double, int)? peekMyReviewStats(String uid) => _reviewStatsCache[uid.trim()];
+
+  Stream<double> streamMyRatingAvg(String uid) =>
+      Stream<double>.fromFuture(_getReviewStats(uid).then((value) => value.$1));
+
+  Stream<int> streamMyReviewsCount(String uid) =>
+      Stream<int>.fromFuture(_getReviewStats(uid).then((value) => value.$2));
 
   Stream<String> streamDisplayName(
     String uid, {

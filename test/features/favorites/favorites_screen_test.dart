@@ -220,12 +220,12 @@ void main() {
         .map((widget) => widget.decoration)
         .whereType<BoxDecoration>()
         .where((decoration) =>
-            decoration.boxShadow?.length == 3 &&
-            decoration.boxShadow?.first.color == const Color(0x38547CA5));
+            decoration.boxShadow?.length == 1 &&
+            decoration.boxShadow?.first.color == const Color(0x24547CA5));
     expect(coolSurfaces, isNotEmpty);
   });
 
-  testWidgets('dark favorites use black surfaces and home three-layer shadows',
+  testWidgets('dark favorites use cold background and optimized shadows',
       (tester) async {
     await tester.pumpWidget(
       _wrapFavorites(
@@ -244,7 +244,7 @@ void main() {
 
     expect(
       Theme.of(tester.element(find.byType(Scaffold))).scaffoldBackgroundColor,
-      const Color(0xFF000000),
+      const Color(0xFF080C12),
     );
     final card = find.text('Тёмное избранное');
     final cardMaterials = tester
@@ -262,8 +262,8 @@ void main() {
           .whereType<BoxDecoration>()
           .any(
             (decoration) =>
-                decoration.boxShadow?.length == 3 &&
-                decoration.boxShadow?.first.color == const Color(0x3D7CA1C7),
+                decoration.boxShadow?.length == 1 &&
+                decoration.boxShadow?.first.color == const Color(0x40547CA5),
           ),
       isTrue,
     );

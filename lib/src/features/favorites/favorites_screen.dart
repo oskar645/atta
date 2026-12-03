@@ -26,6 +26,8 @@ import 'package:provider/provider.dart';
 
 const Duration _privateTabLoadTimeout = Duration(seconds: 12);
 const Color _favoritesDarkSurface = Color(0xFF000000);
+const Color _favoritesDarkBackground = Color(0xFF080C12);
+const Color _favoritesLightBackground = Color(0xFFF5F8FC);
 
 Widget _favoritesTheme(BuildContext context, Widget child) {
   final theme = Theme.of(context);
@@ -34,7 +36,7 @@ Widget _favoritesTheme(BuildContext context, Widget child) {
   return Theme(
     data: isDark
         ? theme.copyWith(
-            scaffoldBackgroundColor: _favoritesDarkSurface,
+            scaffoldBackgroundColor: _favoritesDarkBackground,
             appBarTheme: theme.appBarTheme.copyWith(
               backgroundColor: _favoritesDarkSurface,
               surfaceTintColor: Colors.transparent,
@@ -48,7 +50,13 @@ Widget _favoritesTheme(BuildContext context, Widget child) {
               surfaceContainerHighest: _favoritesDarkSurface,
             ),
           )
-        : theme,
+        : theme.copyWith(
+            scaffoldBackgroundColor: _favoritesLightBackground,
+            appBarTheme: theme.appBarTheme.copyWith(
+              backgroundColor: Colors.white,
+              surfaceTintColor: Colors.transparent,
+            ),
+          ),
     child: child,
   );
 }
@@ -608,8 +616,9 @@ class _FavoritesScreenState extends State<FavoritesScreen>
                               isSeen: history.hasViewed(item.id),
                               reviews: reviews,
                               whiteSurfaceInLightTheme: true,
-                              ordinaryCardShadows:
-                                  attaHomeSoftCardShadows(context),
+                              ordinaryCardShadows: attaPlainShadows(context),
+                              ordinaryCardColor: Colors.white,
+                              ordinaryCardBorder: attaPlainOutline(context),
                               onError: (error) {
                                 if (!context.mounted) return;
                                 showAppSnack(
@@ -713,7 +722,9 @@ class _ViewedListingsTab extends StatelessWidget {
               isSeen: history.hasViewed(item.id),
               reviews: reviews,
               whiteSurfaceInLightTheme: true,
-              ordinaryCardShadows: attaHomeSoftCardShadows(context),
+              ordinaryCardShadows: attaPlainShadows(context),
+              ordinaryCardColor: Colors.white,
+              ordinaryCardBorder: attaPlainOutline(context),
               onError: (error) {
                 if (!context.mounted) return;
                 showAppSnack(
@@ -1864,7 +1875,9 @@ class _TimewebViewedListingsTabState extends State<_TimewebViewedListingsTab>
                         isSeen: widget.history.hasViewed(item.id),
                         reviews: widget.reviews,
                         whiteSurfaceInLightTheme: true,
-                        ordinaryCardShadows: attaHomeSoftCardShadows(context),
+                        ordinaryCardShadows: attaPlainShadows(context),
+                        ordinaryCardColor: Colors.white,
+                        ordinaryCardBorder: attaPlainOutline(context),
                         onError: (error) {
                           if (!context.mounted) return;
                           showAppSnack(
@@ -2141,7 +2154,9 @@ class _TimewebFollowedListingsTabState
                         isSeen: widget.history.hasViewed(item.id),
                         reviews: widget.reviews,
                         whiteSurfaceInLightTheme: true,
-                        ordinaryCardShadows: attaHomeSoftCardShadows(context),
+                        ordinaryCardShadows: attaPlainShadows(context),
+                        ordinaryCardColor: Colors.white,
+                        ordinaryCardBorder: attaPlainOutline(context),
                         onError: (error) {
                           if (!context.mounted) return;
                           showAppSnack(
@@ -2441,7 +2456,9 @@ class _SavedSearchResultsScreen extends StatelessWidget {
                       isSeen: history.hasViewed(item.id),
                       reviews: reviews,
                       whiteSurfaceInLightTheme: true,
-                      ordinaryCardShadows: attaHomeSoftCardShadows(context),
+                      ordinaryCardShadows: attaPlainShadows(context),
+                      ordinaryCardColor: Colors.white,
+                      ordinaryCardBorder: attaPlainOutline(context),
                       onError: (error) {
                         if (!context.mounted) return;
                         showAppSnack(

@@ -79,6 +79,17 @@ void main() {
     expect(api.listCalls, 1);
   });
 
+  test('opening the same seller again uses fresh cached reviews', () async {
+    final api = _FakeReviewsApi(initialItems: <Map<String, dynamic>>[]);
+    final service = ReviewsService(api: api);
+
+    await service.getSellerReviews('seller-1');
+    expect(service.hasFreshSellerReviews('seller-1'), isTrue);
+    await service.getSellerReviews('seller-1');
+
+    expect(api.listCalls, 1);
+  });
+
   test('reviews cache stays isolated by sellerId', () async {
     final api = _FakeReviewsApi(
       initialItems: <Map<String, dynamic>>[
@@ -141,6 +152,32 @@ void main() {
     expect(service.peekSellerReviews('seller-1'), isEmpty);
     expect(await service.streamSellerReviews('seller-1').first, isEmpty);
   });
+
+  test('failed automatic rating refresh is not retried on every rebuild',
+      () async {
+    final api = _FailingReviewsApi();
+    final service = ReviewsService(api: api);
+
+    await service.streamSellerRating('seller-1').first;
+    await Future<void>.delayed(Duration.zero);
+    await service.streamSellerRating('seller-1').first;
+    await Future<void>.delayed(Duration.zero);
+
+    expect(api.listCalls, 1);
+  });
+}
+
+class _FailingReviewsApi extends ReviewsApi {
+  _FailingReviewsApi()
+      : super(ApiClient(tokenStorage: TokenStorage()));
+
+  int listCalls = 0;
+
+  @override
+  Future<Map<String, dynamic>> listSellerReviews(String sellerId) async {
+    listCalls += 1;
+    throw StateError('offline');
+  }
 }
 
 class _FakeReviewsApi extends ReviewsApi {

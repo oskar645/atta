@@ -568,6 +568,28 @@ void main() {
     expect(find.text('Отзывы продавца'), findsOneWidget);
   });
 
+  testWidgets('detail shows supplied rating without loading review list',
+      (tester) async {
+    final reviews = _FakeReviewsService(
+      refreshError: Exception('reviews should not load'),
+    );
+    final listing = Listing.fromMap(<String, dynamic>{
+      ..._listingFixture().toMap(),
+      'rating_avg': 4.5,
+      'rating_count': 2,
+    });
+    await tester.pumpWidget(_buildTestApp(
+      listingsService: _FakeListingsService(listing: listing),
+      reviewsService: reviews,
+    ));
+
+    await tester.pumpAndSettle();
+
+    expect(find.text('4.5'), findsOneWidget);
+    expect(find.text('(2)'), findsOneWidget);
+    expect(reviews.refreshCalls, 0);
+  });
+
   testWidgets('iOS listing detail bottom scroll uses clamping physics',
       (tester) async {
     await tester.pumpWidget(
@@ -1027,6 +1049,7 @@ class _FakeReviewsService extends ReviewsService {
 
   final Object? refreshError;
   final List<Map<String, dynamic>> rows;
+  int refreshCalls = 0;
 
   @override
   List<Map<String, dynamic>> peekSellerReviews(String sellerId) {
@@ -1037,6 +1060,7 @@ class _FakeReviewsService extends ReviewsService {
   Future<List<Map<String, dynamic>>> refreshSellerReviews(
     String sellerId,
   ) async {
+    refreshCalls += 1;
     if (refreshError != null) {
       throw refreshError!;
     }

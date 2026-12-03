@@ -22,8 +22,10 @@ class ReviewsService {
   final Map<String, Future<List<Map<String, dynamic>>>> _inFlight =
       <String, Future<List<Map<String, dynamic>>>>{};
   final Map<String, DateTime> _cachedAt = <String, DateTime>{};
+  final Map<String, DateTime> _failedAt = <String, DateTime>{};
 
   static const Duration _cacheTtl = Duration(minutes: 2);
+  static const Duration _failureBackoff = Duration(seconds: 30);
 
   StreamController<List<Map<String, dynamic>>> _controllerFor(String sellerId) {
     return _controllers.putIfAbsent(
@@ -75,6 +77,28 @@ class ReviewsService {
     );
   }
 
+  Future<List<Map<String, dynamic>>> getSellerReviews(String sellerId) {
+    final id = sellerId.trim();
+    final cached = _cache[id];
+    final cachedAt = _cachedAt[id];
+    if (cached != null &&
+        cachedAt != null &&
+        DateTime.now().difference(cachedAt) < _cacheTtl) {
+      return Future<List<Map<String, dynamic>>>.value(
+        List<Map<String, dynamic>>.from(cached),
+      );
+    }
+    return refreshSellerReviews(id);
+  }
+
+  bool hasFreshSellerReviews(String sellerId) {
+    final id = sellerId.trim();
+    final cachedAt = _cachedAt[id];
+    return _cache.containsKey(id) &&
+        cachedAt != null &&
+        DateTime.now().difference(cachedAt) < _cacheTtl;
+  }
+
   Future<List<Map<String, dynamic>>> refreshSellerReviews(
     String sellerId,
   ) async {
@@ -83,11 +107,18 @@ class ReviewsService {
     final existing = _inFlight[id];
     if (existing != null) return existing;
     final future = () async {
-      _debugSource('Reviews source: Timeweb');
-      final response = await _api.listSellerReviews(id);
-      final items = _extractItems(response);
-      _publish(id, items);
-      return List<Map<String, dynamic>>.from(_cache[id] ?? items);
+      try {
+        _debugSource('Reviews source: Timeweb');
+        final response = await _api.listSellerReviews(id);
+        final items = _extractItems(response);
+        _failedAt.remove(id);
+        _publish(id, items);
+        return List<Map<String, dynamic>>.from(_cache[id] ?? items);
+      } catch (error) {
+        _failedAt[id] = DateTime.now();
+        _debugSource('Reviews source: refresh failed for $id: $error');
+        rethrow;
+      }
     }();
     _inFlight[id] = future;
     try {
@@ -129,12 +160,13 @@ class ReviewsService {
       final isFresh = cached != null &&
           cachedAt != null &&
           DateTime.now().difference(cachedAt) < _cacheTtl;
-      if (!isFresh) {
+      final failedAt = _failedAt[id];
+      final canRetry = failedAt == null ||
+          DateTime.now().difference(failedAt) >= _failureBackoff;
+      if (!isFresh && canRetry) {
         unawaited(
-          refreshSellerReviews(id).catchError((Object error, StackTrace stack) {
-            _debugSource('Reviews source: refresh failed for $id: $error');
-            return initial;
-          }),
+          refreshSellerReviews(id)
+              .catchError((Object _, StackTrace __) => initial),
         );
       }
 
@@ -252,6 +284,7 @@ class ReviewsService {
   void resetSession() {
     _cache.clear();
     _cachedAt.clear();
+    _failedAt.clear();
     _inFlight.clear();
     for (final controller in _controllers.values) {
       unawaited(controller.close());

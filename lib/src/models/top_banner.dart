@@ -35,4 +35,19 @@ class TopBanner {
       status: '${map['status'] ?? 'paused'}',
       impressions: (map['impression_count'] as num?)?.toInt() ?? 0,
       clicks: (map['click_count'] as num?)?.toInt() ?? 0);
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'title': title,
+        'image_url': imageUrl,
+        'image_alignment_y': imageAlignmentY,
+        'target_url': targetUrl,
+        'enabled': enabled,
+        'start_at': startAt.toUtc().toIso8601String(),
+        'end_at': endAt.toUtc().toIso8601String(),
+        'sort_order': sortOrder,
+        'status': status,
+        'impression_count': impressions,
+        'click_count': clicks,
+      };
 }

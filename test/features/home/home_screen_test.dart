@@ -118,16 +118,11 @@ void main() {
           .any(
         (decoration) {
           final shadows = decoration.boxShadow;
-          return shadows?.length == 3 &&
-              shadows![0].color == const Color(0x38547CA5) &&
-              shadows[0].blurRadius == 3 &&
-              shadows[0].offset == Offset.zero &&
-              shadows[1].color == const Color(0x20547CA5) &&
-              shadows[1].blurRadius == 10 &&
-              shadows[1].offset == const Offset(0, 1) &&
-              shadows[2].color == const Color(0x10547CA5) &&
-              shadows[2].blurRadius == 22 &&
-              shadows[2].offset == const Offset(0, 4);
+          return shadows?.length == 1 &&
+              shadows!.single.color == const Color(0x24547CA5) &&
+              shadows.single.blurRadius == 6 &&
+              shadows.single.spreadRadius == -0.5 &&
+              shadows.single.offset == const Offset(0, 2);
         },
       ),
       isTrue,
@@ -145,7 +140,7 @@ void main() {
           .any(
             (decoration) =>
                 decoration.boxShadow?.any(
-                  (shadow) => shadow.color == const Color(0x38547CA5),
+                  (shadow) => shadow.color == const Color(0x24547CA5),
                 ) ==
                 true,
           ),
@@ -156,14 +151,14 @@ void main() {
         of: find.byKey(const ValueKey('home_search_field')),
         matching: find.byType(AttaRoundedCornerShadowSupport),
       ),
-      findsOneWidget,
+      findsNothing,
     );
     expect(
       find.ancestor(
         of: find.widgetWithText(ChoiceChip, 'Авто'),
         matching: find.byType(AttaRoundedCornerShadowSupport),
       ),
-      findsOneWidget,
+      findsNothing,
     );
     expect(
       find.ancestor(
@@ -206,14 +201,14 @@ void main() {
           .whereType<BoxDecoration>()
           .any(
             (decoration) =>
-                decoration.boxShadow?.length == 3 &&
-                decoration.boxShadow?.first.color == const Color(0x3D7CA1C7),
+                decoration.boxShadow?.length == 1 &&
+                decoration.boxShadow?.first.color == const Color(0x40547CA5),
           ),
       isTrue,
     );
     final darkHomeScaffold =
         tester.widget<Scaffold>(find.byType(Scaffold).first);
-    expect(darkHomeScaffold.backgroundColor, const Color(0xFF000000));
+    expect(darkHomeScaffold.backgroundColor, const Color(0xFF080C12));
     expect(tester.takeException(), isNull);
   });
 
@@ -312,7 +307,7 @@ void main() {
     expect(field.textAlignVertical, TextAlignVertical.center);
   });
 
-  testWidgets('home uses white light surface and keeps listing card shadow',
+  testWidgets('home uses cool light surface and optimized listing card shadow',
       (tester) async {
     final listings = _FakeListingsService(
       onGetListingsPage: (_) async => ListingsFeedPage(
@@ -332,7 +327,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final homeScaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
-    expect(homeScaffold.backgroundColor, Colors.white);
+    expect(homeScaffold.backgroundColor, const Color(0xFFF5F8FC));
 
     final cardFinder = find.byType(ListingCard);
     expect(cardFinder, findsOneWidget);
@@ -360,7 +355,7 @@ void main() {
           .any(
             (decoration) =>
                 decoration.boxShadow?.any(
-                  (shadow) => shadow.color == const Color(0x38547CA5),
+                  (shadow) => shadow.color == const Color(0x24547CA5),
                 ) ==
                 true,
           ),
@@ -398,8 +393,8 @@ void main() {
           .whereType<BoxDecoration>()
           .any(
             (decoration) =>
-                decoration.boxShadow?.length == 3 &&
-                decoration.boxShadow?.first.color == const Color(0x3D7CA1C7),
+                decoration.boxShadow?.length == 1 &&
+                decoration.boxShadow?.first.color == const Color(0x40547CA5),
           ),
       isTrue,
     );
@@ -535,7 +530,7 @@ void main() {
       await tester.pump();
       await tester.pumpAndSettle();
 
-      expect(listings.vipRequests.single.limit, 20);
+      expect(listings.vipRequests.single.limit, 10);
       expect(find.byKey(const ValueKey('home_vip_showcase_section')),
           findsNothing);
     },
@@ -785,7 +780,7 @@ void main() {
       await tester.pump();
       await tester.pumpAndSettle();
 
-      expect(listings.vipRequests.single.limit, 20);
+      expect(listings.vipRequests.single.limit, 10);
 
       await _dragHomeUntilVisible(
         tester,
@@ -1800,7 +1795,7 @@ void main() {
           of: subcategoryChip,
           matching: find.byType(AttaRoundedCornerShadowSupport),
         ),
-        findsOneWidget,
+        findsNothing,
       );
       expect(
         tester
@@ -1814,8 +1809,8 @@ void main() {
             .whereType<BoxDecoration>()
             .any(
               (decoration) =>
-                  decoration.boxShadow?.length == 3 &&
-                  decoration.boxShadow?.first.color == const Color(0x38547CA5),
+                  decoration.boxShadow?.length == 1 &&
+                  decoration.boxShadow?.first.color == const Color(0x24547CA5),
             ),
         isTrue,
       );

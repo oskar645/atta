@@ -1192,11 +1192,15 @@ class _MyListingTile extends StatelessWidget {
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => ListingDetailScreen(listingId: listing.id),
-            ),
-          ),
+          onTap: () async {
+            await Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => ListingDetailScreen(listingId: listing.id),
+              ),
+            );
+            if (!context.mounted) return;
+            await svc.refreshListingById(listing.id);
+          },
           borderRadius: BorderRadius.circular(16),
           child: Padding(
             padding: const EdgeInsets.all(12),

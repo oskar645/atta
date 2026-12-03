@@ -43,12 +43,14 @@ class CategoryChipSurface extends StatelessWidget {
     required this.child,
     this.boxShadows,
     this.supportRoundedShadowCorners = false,
+    this.borderSide = BorderSide.none,
   });
 
   final bool selected;
   final Widget child;
   final List<BoxShadow>? boxShadows;
   final bool supportRoundedShadowCorners;
+  final BorderSide borderSide;
 
   @override
   Widget build(BuildContext context) {
@@ -59,6 +61,7 @@ class CategoryChipSurface extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(999),
         boxShadow: shadows,
+        border: Border.fromBorderSide(selected ? BorderSide.none : borderSide),
       ),
       child: child,
     );

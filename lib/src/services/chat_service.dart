@@ -389,12 +389,18 @@ class ChatService {
     if (uid.isEmpty) return;
     try {
       final prefs = await SharedPreferences.getInstance();
+      final recentChats = _sortedChats().take(50).toList(growable: false);
+      final recentChatIds = recentChats.map((chat) => chat.id).toSet();
       final payload = <String, dynamic>{
         'updatedAt': DateTime.now().toUtc().toIso8601String(),
         if (_authoritativeUnreadTotal != null)
           'authoritativeUnreadTotal': _authoritativeUnreadTotal,
-        'chats': _sortedChats().map(_chatToCacheMap).toList(),
-        'messagesByChat': _messagesByChat.map(
+        'chats': recentChats.map(_chatToCacheMap).toList(),
+        'messagesByChat': Map<String, List<ChatMessage>>.fromEntries(
+          _messagesByChat.entries.where(
+            (entry) => recentChatIds.contains(entry.key),
+          ),
+        ).map(
           (chatId, messages) => MapEntry(
             chatId,
             messages
@@ -405,6 +411,11 @@ class ChatService {
                       message.hasVisibleContent,
                 )
                 .map(_messageToCacheMap)
+                .toList()
+                .reversed
+                .take(50)
+                .toList()
+                .reversed
                 .toList(),
           ),
         ),

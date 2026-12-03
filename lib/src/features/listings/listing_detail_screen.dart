@@ -77,6 +77,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
   final ScrollController _scrollController = ScrollController();
 
   bool _viewCounted = false;
+  int? _latestViewCount;
   final String _analyticsOpenId = const Uuid().v4();
   bool _analyticsRecorded = false;
   bool _loginRedirectScheduled = false;
@@ -269,6 +270,9 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
   Future<Listing?> _loadListingFuture(ListingsService listings) {
     final cached = listings.peekListingById(widget.listingId);
     if (cached != null) {
+      if (listings.isListingFresh(widget.listingId)) {
+        return Future<Listing?>.value(cached);
+      }
       return listings
           .refreshListingById(widget.listingId)
           .then<Listing?>((fresh) => fresh ?? cached);
@@ -667,6 +671,9 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     final isLong = text.length > 180;
 
     return AttaCoolSurface(
+      boxShadows: attaCoolSoftCardShadows(context),
+      lightSurfaceColor: attaOptimizedSurface(context),
+      borderSide: attaPlainOutline(context),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
@@ -714,6 +721,9 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     final hasMore = specs.length > 3;
 
     return AttaCoolSurface(
+      boxShadows: attaCoolSoftCardShadows(context),
+      lightSurfaceColor: attaOptimizedSurface(context),
+      borderSide: attaPlainOutline(context),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
@@ -944,7 +954,19 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
               _viewCounted = true;
               history.markViewed(listing.id);
               if (me == null || listing.ownerId != me.uid) {
-                listingsSvc.incrementView(listing.id);
+                unawaited(() async {
+                  try {
+                    await listingsSvc.incrementView(listing.id);
+                    if (!mounted) return;
+                    final updated = listingsSvc.peekListingById(listing.id);
+                    if (updated != null &&
+                        updated.viewCount != _latestViewCount) {
+                      setState(() => _latestViewCount = updated.viewCount);
+                    }
+                  } catch (_) {
+                    // Keep the last confirmed count if the request fails.
+                  }
+                }());
               }
             });
 
@@ -961,6 +983,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
             const sellerAvatar = '';
 
             return Scaffold(
+              backgroundColor: attaOptimizedPageBackground(context),
               appBar: AppBar(
                 centerTitle: false,
                 actions: [
@@ -1536,6 +1559,8 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                     sellerId: listing.ownerId,
                     sellerName: sellerName,
                     listingId: listing.id,
+                    ratingAverage: listing.sellerRatingAverage,
+                    ratingCount: listing.sellerRatingCount,
                     reviewsService: context.read<ReviewsService>(),
                   ),
                   const SizedBox(height: 12),
@@ -1591,6 +1616,9 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                   ),
                   const SizedBox(height: 8),
                   AttaCoolSurface(
+                    boxShadows: attaCoolSoftCardShadows(context),
+                    lightSurfaceColor: attaOptimizedSurface(context),
+                    borderSide: attaPlainOutline(context),
                     borderRadius: 14,
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
@@ -1610,7 +1638,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                               size: 18,
                               color: Theme.of(context).colorScheme.outline),
                           const SizedBox(width: 6),
-                          Text('${listing.viewCount}',
+                          Text('${_latestViewCount ?? listing.viewCount}',
                               style: TextStyle(
                                   color:
                                       Theme.of(context).colorScheme.outline)),
@@ -1621,6 +1649,9 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                   const SizedBox(height: 10),
                   if (deliveryNames.isNotEmpty)
                     AttaCoolSurface(
+                      boxShadows: attaCoolSoftCardShadows(context),
+                      lightSurfaceColor: attaOptimizedSurface(context),
+                      borderSide: attaPlainOutline(context),
                       borderRadius: 14,
                       child: Padding(
                         padding: const EdgeInsets.all(12),
@@ -1629,6 +1660,9 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                     )
                   else
                     AttaCoolSurface(
+                      boxShadows: attaCoolSoftCardShadows(context),
+                      lightSurfaceColor: attaOptimizedSurface(context),
+                      borderSide: attaPlainOutline(context),
                       borderRadius: 14,
                       child: Padding(
                         padding: const EdgeInsets.all(12),
@@ -1723,12 +1757,16 @@ class _SellerReviewsOverviewSection extends StatefulWidget {
     required this.sellerId,
     required this.sellerName,
     required this.listingId,
+    required this.ratingAverage,
+    required this.ratingCount,
     required this.reviewsService,
   });
 
   final String sellerId;
   final String sellerName;
   final String listingId;
+  final double? ratingAverage;
+  final int? ratingCount;
   final ReviewsService reviewsService;
 
   @override
@@ -1746,19 +1784,25 @@ class _SellerReviewsOverviewSectionState
   void initState() {
     super.initState();
     _rows = widget.reviewsService.peekSellerReviews(widget.sellerId);
-    _loadReviews();
+    if (widget.ratingCount == null) {
+      _loadReviews(useCache: true);
+    }
   }
 
-  Future<void> _loadReviews() async {
+  Future<void> _loadReviews({bool useCache = false}) async {
     if (_isLoading) return;
+    if (useCache &&
+        widget.reviewsService.hasFreshSellerReviews(widget.sellerId)) {
+      return;
+    }
     setState(() {
       _isLoading = true;
       _error = null;
     });
     try {
-      final rows = await widget.reviewsService.refreshSellerReviews(
-        widget.sellerId,
-      );
+      final rows = useCache
+          ? await widget.reviewsService.getSellerReviews(widget.sellerId)
+          : await widget.reviewsService.refreshSellerReviews(widget.sellerId);
       if (!mounted) return;
       setState(() {
         _rows = rows;
@@ -1805,18 +1849,24 @@ class _SellerReviewsOverviewSectionState
       );
     }
 
-    double sum = 0;
-    var count = 0;
-    for (final row in _rows) {
-      final rating = row['rating'];
-      if (rating is num) {
-        sum += rating.toDouble();
-        count += 1;
+    var average = widget.ratingAverage ?? 0.0;
+    var count = widget.ratingCount ?? 0;
+    if (widget.ratingCount == null) {
+      double sum = 0;
+      for (final row in _rows) {
+        final rating = row['rating'];
+        if (rating is num) {
+          sum += rating.toDouble();
+          count += 1;
+        }
       }
+      average = count == 0 ? 0.0 : (sum / count);
     }
-    final average = count == 0 ? 0.0 : (sum / count);
 
     return AttaCoolSurface(
+      boxShadows: attaCoolSoftCardShadows(context),
+      lightSurfaceColor: attaOptimizedSurface(context),
+      borderSide: attaPlainOutline(context),
       borderRadius: 14,
       child: Column(
         children: [
@@ -2011,6 +2061,9 @@ class _SellerInfoSectionState extends State<_SellerInfoSection> {
         );
       },
       child: AttaCoolSurface(
+        boxShadows: attaCoolSoftCardShadows(context),
+        lightSurfaceColor: attaOptimizedSurface(context),
+        borderSide: attaPlainOutline(context),
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Column(
@@ -2417,6 +2470,8 @@ class _SimilarListingsSectionState extends State<_SimilarListingsSection> {
                   reviews: widget.reviews,
                   whiteSurfaceInLightTheme: true,
                   ordinaryCardShadows: attaCoolSoftCardShadows(context),
+                  ordinaryCardColor: attaOptimizedSurface(context),
+                  ordinaryCardBorder: attaPlainOutline(context),
                   onError: (error) {
                     if (!context.mounted) return;
                     showAppSnack(
@@ -2527,6 +2582,7 @@ class _PhotosState extends State<_Photos> {
           color: Theme.of(context).brightness == Brightness.light
               ? Colors.white
               : Theme.of(context).colorScheme.surfaceContainerHighest,
+          border: Border.fromBorderSide(attaPlainOutline(context)),
           boxShadow: attaCoolSoftCardShadows(context),
         ),
         child: const Center(
@@ -2537,6 +2593,7 @@ class _PhotosState extends State<_Photos> {
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(16),
+        border: Border.fromBorderSide(attaPlainOutline(context)),
         boxShadow: attaCoolSoftCardShadows(context),
       ),
       child: ClipRRect(

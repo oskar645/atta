@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   SellerLevelReview,
   getSellerLevels,
+  getSellerCardMetrics,
   sellerLevelFromMetrics,
 } from './seller-level';
 
@@ -102,4 +103,24 @@ test('seller levels for a page are loaded in two batch queries', async () => {
   assert.equal(levels.get('seller-2'), 'silver');
   assert.equal(groupByCalls, 1);
   assert.equal(reviewCalls, 1);
+});
+
+test('card metrics reuse the seller-level batch and include rating summary', async () => {
+  let reviewCalls = 0;
+  const metrics = await getSellerCardMetrics({
+    listing: { groupBy: async () => [{ ownerId: sellerId, _count: { _all: 15 } }] },
+    review: { findMany: async () => {
+      reviewCalls += 1;
+      return [
+        { ...review('buyer-1', 5), sellerId },
+        { ...review('buyer-2', 3), sellerId },
+      ];
+    } },
+  }, [sellerId, sellerId]);
+  assert.equal(reviewCalls, 1);
+  assert.deepEqual(metrics.get(sellerId), {
+    level: null,
+    ratingAverage: 4,
+    ratingCount: 2,
+  });
 });

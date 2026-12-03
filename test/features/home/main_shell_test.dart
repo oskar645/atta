@@ -123,12 +123,12 @@ void main() {
       const BorderRadius.all(Radius.circular(28)),
     );
     expect(
-      find.byKey(const Key('main_shell_bottom_navigation_blur')),
+      find.byKey(const Key('main_shell_bottom_navigation_static_glass')),
       findsOneWidget,
     );
     expect(
       glassDecoration.color,
-      const Color(0xFF080D14).withValues(alpha: 0.45),
+      const Color(0xFF080D14).withValues(alpha: 0.50),
     );
     expect(
       glassDecoration.border,
@@ -191,7 +191,7 @@ void main() {
       const Color(0xFF05080D).withValues(alpha: 0.30),
     );
     expect(
-      find.byKey(const Key('main_shell_bottom_navigation_blur')),
+      find.byKey(const Key('main_shell_bottom_navigation_static_glass')),
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);

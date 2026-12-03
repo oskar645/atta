@@ -10,6 +10,31 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
 void main() {
+  testWidgets('card uses seller rating already included with listing',
+      (tester) async {
+    final listing = Listing.fromMap(<String, dynamic>{
+      ..._listing().toMap(),
+      'owner': <String, dynamic>{'rating_avg': 4.8, 'rating_count': 12},
+    });
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SizedBox(
+          width: 220,
+          height: 320,
+          child: ListingCard(
+            listing: listing,
+            isFav: false,
+            isSeen: false,
+            reviews: _NeverLoadRatingService(),
+            onToggleFav: (_) {},
+            onOpen: () {},
+          ),
+        ),
+      ),
+    ));
+    expect(find.text('4.8'), findsOneWidget);
+    expect(find.text('(12)'), findsOneWidget);
+  });
   testWidgets('media preview decodes network image near its rendered size',
       (tester) async {
     await tester.pumpWidget(
@@ -525,6 +550,13 @@ class _FakeReviewsService extends ReviewsService {
     return Stream<Map<String, dynamic>>.value(
       const <String, dynamic>{'avg': 0.0, 'count': 0},
     );
+  }
+}
+
+class _NeverLoadRatingService extends ReviewsService {
+  @override
+  Stream<Map<String, dynamic>> streamSellerRating(String sellerId) {
+    throw StateError('Card must use the supplied rating');
   }
 }
 

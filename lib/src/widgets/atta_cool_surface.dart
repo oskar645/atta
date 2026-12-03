@@ -13,6 +13,8 @@ class AttaCoolSurface extends StatelessWidget {
     this.clipBehavior = Clip.antiAlias,
     this.boxShadows,
     this.darkSurfaceColor,
+    this.lightSurfaceColor,
+    this.borderSide,
   });
 
   final Widget child;
@@ -20,6 +22,8 @@ class AttaCoolSurface extends StatelessWidget {
   final Clip clipBehavior;
   final List<BoxShadow>? boxShadows;
   final Color? darkSurfaceColor;
+  final Color? lightSurfaceColor;
+  final BorderSide? borderSide;
 
   @override
   Widget build(BuildContext context) {
@@ -33,9 +37,12 @@ class AttaCoolSurface extends StatelessWidget {
       ),
       child: Material(
         color: theme.brightness == Brightness.light
-            ? Colors.white
+            ? lightSurfaceColor ?? Colors.white
             : darkSurfaceColor ?? theme.colorScheme.surfaceContainerHighest,
-        borderRadius: radius,
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: borderSide ?? BorderSide.none,
+        ),
         clipBehavior: clipBehavior,
         child: child,
       ),

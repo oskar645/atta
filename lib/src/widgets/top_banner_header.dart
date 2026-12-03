@@ -77,14 +77,51 @@ class _State extends State<TopBannerHeaderBackground> {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: b.hasLink ? open : null,
-        child: Image(
-          image: TopBannerHeaderBackground.debugImageProvider?.call(imageUrl) ??
-              CachedNetworkImageProvider(imageUrl),
-          fit: BoxFit.cover,
-          alignment: Alignment(0, b.imageAlignmentY),
-          errorBuilder: (_, __, ___) => ColoredBox(
-            color: Theme.of(context).colorScheme.surface,
-          ),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Image(
+              image: TopBannerHeaderBackground.debugImageProvider
+                      ?.call(imageUrl) ??
+                  CachedNetworkImageProvider(imageUrl),
+              fit: BoxFit.cover,
+              alignment: Alignment(0, b.imageAlignmentY),
+              errorBuilder: (_, __, ___) => ColoredBox(
+                color: Theme.of(context).colorScheme.surface,
+              ),
+            ),
+            IgnorePointer(
+              child: ColoredBox(
+                color: Theme.of(context).brightness == Brightness.light
+                    ? const Color(0x0FFFFFFF)
+                    : const Color(0x16000000),
+              ),
+            ),
+            Positioned.fill(
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: Theme.of(context).brightness == Brightness.light
+                          ? const [
+                              Color(0xA6FFFFFF),
+                              Color(0x3DFFFFFF),
+                              Color(0x00FFFFFF),
+                            ]
+                          : const [
+                              Color(0xA6000000),
+                              Color(0x3D000000),
+                              Color(0x00000000),
+                            ],
+                      stops: const [0, 0.38, 1],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

@@ -76,6 +76,19 @@ test('listing serialization exposes active price reduction for 48 hours', () => 
   assert.equal(typeof serialized.price_reduced_at, 'string');
 });
 
+test('listing serialization includes compact seller rating when supplied', () => {
+  const listing = listingFixture({
+    owner: {
+      ...listingFixture({}).owner,
+      rating_avg: 4.8,
+      rating_count: 12,
+    } as any,
+  });
+  const serialized = serializeListing(listing as any) as any;
+  assert.equal(serialized.owner.rating_avg, 4.8);
+  assert.equal(serialized.owner.rating_count, 12);
+});
+
 test('listing serialization hides equal, increased and expired price states', () => {
   for (const listing of [
     listingFixture({

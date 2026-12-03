@@ -1,7 +1,7 @@
 name: atta
 description: ATTA MVP - classifieds app
 publish_to: 'none'
-version: 1.0.28+32
+version: 1.0.29+33
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -63,6 +63,8 @@ dependency_overrides:
 
 flutter:
   uses-material-design: true
+  shaders:
+    - shaders/liquid_glass_refraction.frag
   assets:
     - assets/branding/
     - assets/seller_levels/

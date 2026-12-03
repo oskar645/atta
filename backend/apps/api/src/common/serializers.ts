@@ -412,6 +412,14 @@ export const serializeListing = (
   if (owner) {
     (owner as Record<string, unknown>).seller_level = ownerSellerLevel;
     (owner as Record<string, unknown>).sellerLevel = ownerSellerLevel;
+    const ownerWithMetrics = listing.owner as User & {
+      rating_avg?: number;
+      rating_count?: number;
+    };
+    if (ownerWithMetrics.rating_count != null) {
+      (owner as Record<string, unknown>).rating_avg = ownerWithMetrics.rating_avg ?? 0;
+      (owner as Record<string, unknown>).rating_count = ownerWithMetrics.rating_count;
+    }
   }
   if (owner && options?.includePrivateContact === true) {
     (owner as Record<string, unknown>).normalized_phone = listing.owner?.phone ?? null;

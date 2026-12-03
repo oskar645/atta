@@ -18,6 +18,19 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('recent listing cache is bounded and remains fresh', () {
+    final service =
+        ListingsService(api: _FakeListingsApi(), mediaApi: _FakeMediaApi());
+    for (var index = 0; index < 301; index++) {
+      service.cacheListings(<Listing>[
+        Listing.fromMap(_listingMap(const <String>[], id: 'cached-$index')),
+      ]);
+    }
+    expect(service.peekListingById('cached-0'), isNull);
+    expect(service.peekListingById('cached-300'), isNotNull);
+    expect(service.isListingFresh('cached-300'), isTrue);
+  });
+
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
   });
@@ -277,6 +290,19 @@ void main() {
 
     expect(api.lastIncrementViewUserId, 'user-1');
     expect(api.incrementViewDeviceIds.single, isNotEmpty);
+  });
+
+  test('increment view updates the cached count from the server response',
+      () async {
+    final api = _FakeListingsApi()..incrementViewResultCount = 23;
+    final service = ListingsService(api: api, mediaApi: _FakeMediaApi());
+    service.cacheListings(<Listing>[
+      Listing.fromMap(_listingMap(const <String>[], id: 'listing-1', viewCount: 20)),
+    ]);
+
+    await service.incrementView('listing-1');
+
+    expect(service.peekListingById('listing-1')?.viewCount, 23);
   });
 
   test('one failed photo reports partial failure without silent drop',
@@ -1997,6 +2023,7 @@ class _FakeListingsApi extends ListingsApi {
   String? lastIncrementViewListingId;
   String? lastIncrementViewUserId;
   final List<String> incrementViewDeviceIds = <String>[];
+  int? incrementViewResultCount;
   int myListingsCalls = 0;
   Object? myListingsError;
 
@@ -2141,7 +2168,11 @@ class _FakeListingsApi extends ListingsApi {
     lastIncrementViewListingId = id;
     lastIncrementViewUserId = viewerUserId;
     incrementViewDeviceIds.add(viewerDeviceId ?? '');
-    return <String, dynamic>{'ok': true};
+    return <String, dynamic>{
+      'ok': true,
+      if (incrementViewResultCount != null)
+        'view_count': incrementViewResultCount,
+    };
   }
 }
 

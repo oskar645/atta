@@ -1,5 +1,11 @@
 export type SellerLevel = 'bronze' | 'silver' | 'gold';
 
+export type SellerCardMetrics = {
+  level: SellerLevel | null;
+  ratingAverage: number;
+  ratingCount: number;
+};
+
 export type SellerLevelReview = {
   id: string;
   reviewerId: string;
@@ -71,11 +77,19 @@ export const getSellerLevels = async (
   prisma: SellerLevelPrisma,
   sellerIds: Iterable<string>,
 ): Promise<Map<string, SellerLevel | null>> => {
+  const metrics = await getSellerCardMetrics(prisma, sellerIds);
+  return new Map([...metrics].map(([id, value]) => [id, value.level]));
+};
+
+export const getSellerCardMetrics = async (
+  prisma: SellerLevelPrisma,
+  sellerIds: Iterable<string>,
+): Promise<Map<string, SellerCardMetrics>> => {
   const ids = [...new Set([...sellerIds].map((id) => id.trim()).filter(Boolean))];
-  const levels = new Map<string, SellerLevel | null>(
-    ids.map((id) => [id, null]),
+  const metrics = new Map<string, SellerCardMetrics>(
+    ids.map((id) => [id, { level: null, ratingAverage: 0, ratingCount: 0 }]),
   );
-  if (ids.length === 0) return levels;
+  if (ids.length === 0) return metrics;
 
   const [listingCounts, reviews] = await Promise.all([
     prisma.listing.groupBy({
@@ -119,17 +133,45 @@ export const getSellerLevels = async (
   }
 
   for (const sellerId of ids) {
-    levels.set(
-      sellerId,
-      sellerLevelFromMetrics(
+    const sellerReviews = reviewsBySeller.get(sellerId) ?? [];
+    const ratingCount = sellerReviews.length;
+    const ratingAverage = ratingCount === 0
+      ? 0
+      : sellerReviews.reduce((sum, review) => sum + review.rating, 0) / ratingCount;
+    metrics.set(sellerId, {
+      level: sellerLevelFromMetrics(
         countBySeller.get(sellerId) ?? 0,
-        reviewsBySeller.get(sellerId) ?? [],
+        sellerReviews,
         sellerId,
       ),
-    );
+      ratingAverage,
+      ratingCount,
+    });
   }
-  return levels;
+  return metrics;
 };
+
+export const attachSellerCardMetrics = <T extends {
+  ownerId: string;
+  owner?: Record<string, unknown> | null;
+}>(
+  listings: T[],
+  metrics: ReadonlyMap<string, SellerCardMetrics>,
+): T[] => listings.map((listing) => {
+  const sellerMetrics = metrics.get(listing.ownerId);
+  return {
+    ...listing,
+    owner: listing.owner
+      ? {
+          ...listing.owner,
+          seller_level: sellerMetrics?.level ?? null,
+          sellerLevel: sellerMetrics?.level ?? null,
+          rating_avg: sellerMetrics?.ratingAverage ?? 0,
+          rating_count: sellerMetrics?.ratingCount ?? 0,
+        }
+      : listing.owner,
+  };
+});
 
 export const attachSellerLevels = <T extends {
   ownerId: string;

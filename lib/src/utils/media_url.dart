@@ -1,7 +1,4 @@
 import 'package:atta/src/services/api/api_config.dart';
-import 'package:flutter/foundation.dart';
-
-final Set<String> _loggedMediaFlows = <String>{};
 
 class MediaUrlResolution {
   const MediaUrlResolution({
@@ -293,14 +290,6 @@ void _debugMediaFlow({
   required String provider,
   String? category,
 }) {
-  if (!kDebugMode) return;
-  final key = '${category ?? 'unknown'}|$provider|$originalUrl|$resolvedUrl';
-  if (_loggedMediaFlows.contains(key)) return;
-  if (_loggedMediaFlows.length >= 200) {
-    _loggedMediaFlows.clear();
-  }
-  _loggedMediaFlows.add(key);
-  debugPrint(
-    'Media resolve category=${category ?? 'unknown'} provider=$provider original=$originalUrl resolved=$resolvedUrl',
-  );
+  // Successful URL normalization is expected and can run for every visible
+  // image. Logging it adds avoidable work while scrolling in debug/profile.
 }

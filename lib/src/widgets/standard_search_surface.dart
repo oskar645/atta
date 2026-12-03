@@ -11,6 +11,7 @@ class StandardSearchSurface extends StatelessWidget {
     this.boxShadows,
     this.surfaceColor,
     this.supportRoundedShadowCorners = false,
+    this.borderSide = BorderSide.none,
   });
 
   final Widget child;
@@ -18,6 +19,7 @@ class StandardSearchSurface extends StatelessWidget {
   final List<BoxShadow>? boxShadows;
   final Color? surfaceColor;
   final bool supportRoundedShadowCorners;
+  final BorderSide borderSide;
 
   @override
   Widget build(BuildContext context) {
@@ -33,7 +35,10 @@ class StandardSearchSurface extends StatelessWidget {
             (theme.brightness == Brightness.light
                 ? Colors.white
                 : theme.colorScheme.surface),
-        borderRadius: BorderRadius.circular(borderRadius),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(borderRadius),
+          side: borderSide,
+        ),
         clipBehavior: Clip.antiAlias,
         child: SizedBox(
           height: kStandardSearchFieldHeight,

@@ -449,7 +449,10 @@ class _RealEstateMapScreenState extends State<RealEstateMapScreen> {
           Positioned(
               left: 12,
               right: 12,
-              bottom: 18,
+              bottom: math.max(
+                18,
+                MediaQuery.viewPaddingOf(context).bottom + 12,
+              ),
               child: _ListingPreview(
                 listing: selected,
                 onClose: () => setState(() => _selected = null),

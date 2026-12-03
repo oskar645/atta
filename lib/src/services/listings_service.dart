@@ -192,6 +192,9 @@ class ListingsService {
   final StreamController<void> _refreshController =
       StreamController<void>.broadcast();
   final Map<String, Listing> _listingById = <String, Listing>{};
+  final Map<String, DateTime> _listingCachedAt = <String, DateTime>{};
+  static const int _maxCachedListings = 300;
+  static const Duration _listingFreshness = Duration(minutes: 2);
   final Map<String, List<Listing>> _timewebCache = <String, List<Listing>>{};
   final Map<String, DateTime> _timewebCachedAt = <String, DateTime>{};
   final Map<String, Future<List<Listing>>> _timewebInFlight =
@@ -1036,12 +1039,21 @@ class ListingsService {
     _debugSource('Listings source: Timeweb');
     final currentUser = await _tokenStorage.readCurrentUser();
     final viewerDeviceId = await getWebViewerDeviceId();
-    await _api.incrementView(
+    final response = await _api.incrementView(
       listingId,
       viewerUserId: currentUser?.uid,
       viewerDeviceId: viewerDeviceId,
     );
-    _emitRefresh(clearCaches: false, source: 'incrementView');
+    final count = response['view_count'];
+    final cached = _listingById[listingId];
+    if (count is num && cached != null && cached.viewCount != count.toInt()) {
+      final updated = Listing.fromMap(<String, dynamic>{
+        ...cached.toMap(),
+        'view_count': count.toInt(),
+      });
+      _upsertListingInCaches(updated);
+      _emitRefresh(clearCaches: false, source: 'incrementView');
+    }
   }
 
   Future<Listing?> getListingById(String id) async {
@@ -1062,6 +1074,12 @@ class ListingsService {
     final normalizedId = id.trim();
     if (normalizedId.isEmpty) return null;
     return _listingById[normalizedId];
+  }
+
+  bool isListingFresh(String id) {
+    final cachedAt = _listingCachedAt[id.trim()];
+    return cachedAt != null &&
+        DateTime.now().difference(cachedAt) < _listingFreshness;
   }
 
   void cacheListings(Iterable<Listing> items) {
@@ -1952,7 +1970,6 @@ class ListingsService {
       oldItems: _myListingsCache,
       newItems: null,
       nextRevision: _myListingsCacheRevision + 1,
-      includeStack: true,
     );
     _timewebCache.clear();
     _timewebCachedAt.clear();
@@ -1972,7 +1989,6 @@ class ListingsService {
       oldItems: _myListingsCache,
       newItems: null,
       nextRevision: _myListingsCacheRevision + 1,
-      includeStack: true,
     );
     _myListingsCache = null;
     _myListingsCachedAt = null;
@@ -1989,7 +2005,18 @@ class ListingsService {
 
   void _cacheListings(List<Listing> items) {
     for (final listing in items) {
-      _listingById[listing.id] = listing;
+      _cacheListing(listing);
+    }
+  }
+
+  void _cacheListing(Listing listing) {
+    _listingById.remove(listing.id);
+    _listingById[listing.id] = listing;
+    _listingCachedAt[listing.id] = DateTime.now();
+    while (_listingById.length > _maxCachedListings) {
+      final oldestId = _listingById.keys.first;
+      _listingById.remove(oldestId);
+      _listingCachedAt.remove(oldestId);
     }
   }
 
@@ -2043,8 +2070,6 @@ class ListingsService {
       oldItems: previous,
       newItems: replacement,
       nextRevision: _myListingsCacheRevision + 1,
-      includeStack:
-          previous != null && previous.isNotEmpty && replacement.isEmpty,
     );
     _myListingsCache = replacement;
     _myListingsCachedAt = DateTime.now();
@@ -2070,7 +2095,7 @@ class ListingsService {
   }
 
   void _upsertListingInCaches(Listing listing) {
-    _listingById[listing.id] = listing;
+    _cacheListing(listing);
     _replaceListingInCollectionCaches(listing);
   }
 
@@ -2113,8 +2138,6 @@ class ListingsService {
         oldItems: previous,
         newItems: replacement,
         nextRevision: _myListingsCacheRevision + 1,
-        includeStack:
-            previous != null && previous.isNotEmpty && replacement.isEmpty,
       );
       _myListingsCache = replacement;
       _myListingsCachedAt = DateTime.now();
@@ -2285,25 +2308,14 @@ class ListingsService {
     _debugMyListingsTrace(
       'authChanged/resetSession cacheRevision=$_myListingsCacheRevision '
       'cacheCount=${_myListingsCache?.length ?? 0}',
-      includeStack: true,
     );
     _listingById.clear();
+    _listingCachedAt.clear();
     _feedPageInFlight.clear();
     _clearCachedCollections(source: 'resetSession');
   }
 
   int get debugMyListingsCacheRevision => _myListingsCacheRevision;
-
-  void _debugMyListingsStack(String source, {int maxFrames = 20}) {
-    assert(() {
-      final frames = StackTrace.current.toString().trimRight().split('\n');
-      debugPrint(
-        '[MYLIST] STACK source=$source maxFrames=$maxFrames\n'
-        '${frames.take(maxFrames).join('\n')}',
-      );
-      return true;
-    }());
-  }
 
   void _debugMyListingsCacheChange({
     required String reason,
@@ -2311,7 +2323,6 @@ class ListingsService {
     required List<Listing>? oldItems,
     required List<Listing>? newItems,
     required int nextRevision,
-    bool includeStack = false,
   }) {
     assert(() {
       final oldCount = oldItems?.length ?? 0;
@@ -2328,22 +2339,13 @@ class ListingsService {
         'reason=$reason source=$source cacheRev=$nextRevision '
         'widget/state identity=service:${identityHashCode(this)}',
       );
-      if (includeStack || becameEmpty) {
-        _debugMyListingsStack(
-          '_debugMyListingsCacheChange reason=$reason source=$source',
-          maxFrames: 20,
-        );
-      }
       return true;
     }());
   }
 
-  void _debugMyListingsTrace(String message, {bool includeStack = false}) {
+  void _debugMyListingsTrace(String message) {
     assert(() {
       debugPrint('[MYLIST] $message service=${identityHashCode(this)}');
-      if (includeStack) {
-        _debugMyListingsStack('_debugMyListingsTrace');
-      }
       return true;
     }());
   }

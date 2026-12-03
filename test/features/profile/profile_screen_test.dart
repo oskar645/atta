@@ -82,7 +82,7 @@ void main() {
     expect(find.textContaining('user-1'), findsNothing);
   });
 
-  testWidgets('profile actions use white three-layer surfaces in light theme',
+  testWidgets('profile actions use white optimized surfaces in light theme',
       (tester) async {
     await tester.pumpWidget(
       _wrapProfile(
@@ -99,8 +99,8 @@ void main() {
         .where((decoration) {
       final shadows = decoration.boxShadow;
       return shadows != null &&
-          shadows.length == 3 &&
-          shadows.first.color == const Color(0x38547CA5);
+          shadows.length == 1 &&
+          shadows.first.color == const Color(0x24547CA5);
     }).toList();
     final whiteMaterials = tester
         .widgetList<Material>(find.byType(Material))
@@ -118,7 +118,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('dark profile uses black surfaces and home three-layer shadows',
+  testWidgets('dark profile uses cold background and black surfaces',
       (tester) async {
     await tester.pumpWidget(
       _wrapProfile(
@@ -131,7 +131,7 @@ void main() {
 
     expect(
       Theme.of(tester.element(find.byType(Scaffold))).scaffoldBackgroundColor,
-      const Color(0xFF000000),
+      const Color(0xFF080C12),
     );
     expect(
       tester
@@ -159,8 +159,8 @@ void main() {
           .whereType<BoxDecoration>()
           .any(
             (decoration) =>
-                decoration.boxShadow?.length == 3 &&
-                decoration.boxShadow?.first.color == const Color(0x3D7CA1C7),
+                decoration.boxShadow?.length == 1 &&
+                decoration.boxShadow?.first.color == const Color(0x40547CA5),
           ),
       isTrue,
     );

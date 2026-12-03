@@ -5,6 +5,7 @@ import 'package:atta/src/features/auth/guest_auth_prompt.dart';
 import 'package:flutter/foundation.dart';
 import 'package:atta/src/widgets/atta_refresh_indicator.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:provider/provider.dart';
 
@@ -58,7 +59,7 @@ import 'package:atta/src/widgets/top_banner_header.dart';
 import 'package:atta/src/features/showcase/showcase_all_screen.dart';
 import 'package:atta/src/features/showcase/showcase_preview_screen.dart';
 
-const Color _homeDarkBackground = Color(0xFF000000);
+const Color _homeDarkBackground = Color(0xFF080C12);
 const Color _homeDarkSurface = Color(0xFF000000);
 const Color _homeDarkSearchSurface = Color(0xFF000000);
 const Color _homeDarkPrimaryText = Color(0xFFF4F6FA);
@@ -123,8 +124,8 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> with RouteAware {
-  static const int _feedPageSize = 20;
-  static const int _vipPreviewPageSize = 20;
+  static const int _feedPageSize = 15;
+  static const int _vipPreviewPageSize = 10;
   static const Duration _showcaseStaleAfter = Duration(minutes: 5);
   String _category = 'Все';
   String _subcategory = 'Все';
@@ -203,6 +204,13 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
     unawaited(_reloadFeed(reset: true, preserveVipRotation: true));
   }
 
+  void _handleTopBannerChanged() {
+    if (!mounted) return;
+    final hasBanner = _topBanners.displayBanner.value != null;
+    if (hasBanner == _hasTopBanner) return;
+    setState(() => _hasTopBanner = hasBanner);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -210,6 +218,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
     _searchAnalytics =
         SearchAttemptAnalytics(_bumpListings.recordSearchAttempt);
     _topBanners = context.read<TopBannersService>();
+    _topBanners.displayBanner.addListener(_handleTopBannerChanged);
     _topBanner = _topBanners
         .prepareForDisplay(
       (imageUrl) => precacheImage(
@@ -253,6 +262,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
     _searchDebounce?.cancel();
     _webInstallActionTimer?.cancel();
     _bumpListings.bumpPurchases.removeListener(_onBumpPurchased);
+    _topBanners.displayBanner.removeListener(_handleTopBannerChanged);
     attaRouteObserver.unsubscribe(this);
     widget.controller?.detach();
     _searchCtrl.dispose();
@@ -848,7 +858,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
     final notifications = context.read<NotificationsService>();
     final user = context.read<AuthService>().currentUser;
     final isLight = Theme.of(context).brightness == Brightness.light;
-    final homeSurface = isLight ? Colors.white : _homeDarkBackground;
+    final homeSurface = isLight ? const Color(0xFFF5F8FC) : _homeDarkBackground;
     final homeElementSurface = isLight ? Colors.white : _homeDarkSearchSurface;
     final appBarSurface =
         isLight ? Colors.white : Theme.of(context).colorScheme.surface;
@@ -864,11 +874,17 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
         centerTitle: false,
         backgroundColor: appBarSurface,
         surfaceTintColor: Colors.transparent,
+        systemOverlayStyle:
+            (isLight ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light)
+                .copyWith(statusBarColor: Colors.transparent),
         flexibleSpace: FutureBuilder<TopBanner?>(
           future: _topBanner,
-          builder: (context, snapshot) => TopBannerHeaderBackground(
-            banner: snapshot.data,
-            service: _topBanners,
+          builder: (context, snapshot) => ValueListenableBuilder<TopBanner?>(
+            valueListenable: _topBanners.displayBanner,
+            builder: (context, banner, _) => TopBannerHeaderBackground(
+              banner: banner,
+              service: _topBanners,
+            ),
           ),
         ),
         titleSpacing: 12,
@@ -984,9 +1000,9 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
                       padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
                       child: StandardSearchSurface(
                         borderRadius: 16,
-                        boxShadows: attaHomeSoftCardShadows(context),
+                        boxShadows: attaCoolSoftCardShadows(context),
                         surfaceColor: homeElementSurface,
-                        supportRoundedShadowCorners: true,
+                        borderSide: attaPlainOutline(context),
                         child: TextField(
                           key: const ValueKey('home_search_field'),
                           controller: _searchCtrl,
@@ -1192,7 +1208,7 @@ class CategoryFeedScreen extends StatefulWidget {
 }
 
 class _CategoryFeedScreenState extends State<CategoryFeedScreen> {
-  static const int _pageSize = 20;
+  static const int _pageSize = 15;
   final _searchCtrl = TextEditingController();
   final GlobalKey<_HomeFeedViewState> _feedKey =
       GlobalKey<_HomeFeedViewState>();
@@ -1467,6 +1483,9 @@ class _CategoryFeedScreenState extends State<CategoryFeedScreen> {
         _location.trim().isEmpty ? 'Поиск по названию' : 'Поиск в $_location';
 
     return Scaffold(
+      backgroundColor: Theme.of(context).brightness == Brightness.light
+          ? const Color(0xFFF5F8FC)
+          : attaPlainPageBackground(context),
       appBar: AppBar(
         title: Text(widget.category),
       ),
@@ -1509,7 +1528,9 @@ class _CategoryFeedScreenState extends State<CategoryFeedScreen> {
         child: Column(
           children: [
             Container(
-              color: Theme.of(context).scaffoldBackgroundColor,
+              color: Theme.of(context).brightness == Brightness.light
+                  ? const Color(0xFFF5F8FC)
+                  : attaPlainPageBackground(context),
               child: Column(
                 children: [
                   if (_subcategories.isNotEmpty)
@@ -1522,6 +1543,12 @@ class _CategoryFeedScreenState extends State<CategoryFeedScreen> {
                     padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
                     child: StandardSearchSurface(
                       borderRadius: 16,
+                      boxShadows: attaCoolSoftCardShadows(context),
+                      surfaceColor:
+                          Theme.of(context).brightness == Brightness.light
+                              ? Colors.white
+                              : attaPlainElementSurface(context),
+                      borderSide: attaPlainOutline(context),
                       child: TextField(
                         controller: _searchCtrl,
                         textCapitalization: TextCapitalization.sentences,
@@ -1826,7 +1853,9 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
       isSeen: widget.history.hasViewed(item.id),
       reviews: widget.reviews,
       whiteSurfaceInLightTheme: true,
-      ordinaryCardShadows: attaHomeSoftCardShadows(context),
+      ordinaryCardShadows: attaPlainShadows(context),
+      ordinaryCardColor: Colors.white,
+      ordinaryCardBorder: attaPlainOutline(context),
       mediaPlaceholderColor: Theme.of(context).brightness == Brightness.light
           ? Colors.white
           : _homeDarkSurface,
@@ -2245,11 +2274,14 @@ class _ShowcaseCard extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(16),
-          boxShadow: attaHomeSoftCardShadows(context),
+          boxShadow: attaPlainShadows(context),
         ),
         child: Material(
-          color: Theme.of(context).colorScheme.surface,
-          borderRadius: BorderRadius.circular(16),
+          color: attaPlainElementSurface(context),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: attaPlainOutline(context),
+          ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             borderRadius: BorderRadius.circular(16),
@@ -2822,8 +2854,8 @@ class _CategoryRow extends StatelessWidget {
           final isSel = c == selected;
           return CategoryChipSurface(
             selected: isSel,
-            boxShadows: attaHomeSoftCardShadows(context),
-            supportRoundedShadowCorners: true,
+            boxShadows: attaCoolSoftCardShadows(context),
+            borderSide: attaPlainOutline(context),
             child: ChoiceChip(
               label: CategoryChipLabel(
                 category: c,
@@ -2838,7 +2870,7 @@ class _CategoryRow extends StatelessWidget {
               selectedColor: Colors.blue,
               backgroundColor: Theme.of(context).brightness == Brightness.dark
                   ? _homeDarkSurface
-                  : categoryChipBackgroundColor(context),
+                  : Colors.white,
               checkmarkColor: Colors.white,
               labelStyle: TextStyle(
                 color: isSel ? Colors.white : null,
@@ -2885,15 +2917,15 @@ class _SubcategoryRow extends StatelessWidget {
           final isSel = value == selected;
           return CategoryChipSurface(
             selected: isSel,
-            boxShadows: attaHomeSoftCardShadows(context),
-            supportRoundedShadowCorners: true,
+            boxShadows: attaCoolSoftCardShadows(context),
+            borderSide: attaPlainOutline(context),
             child: ChoiceChip(
               label: Text(value),
               selected: isSel,
               selectedColor: Colors.blue,
               backgroundColor: Theme.of(context).brightness == Brightness.dark
                   ? _homeDarkSurface
-                  : categoryChipBackgroundColor(context),
+                  : Colors.white,
               checkmarkColor: Colors.white,
               labelStyle: TextStyle(
                 color: isSel
@@ -3084,7 +3116,7 @@ class _FilteredListingsScreen extends StatefulWidget {
 }
 
 class _FilteredListingsScreenState extends State<_FilteredListingsScreen> {
-  static const int _pageSize = 20;
+  static const int _pageSize = 15;
   final GlobalKey<_HomeFeedViewState> _feedKey =
       GlobalKey<_HomeFeedViewState>();
   List<Listing> _items = const <Listing>[];

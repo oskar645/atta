@@ -184,7 +184,6 @@ class FavoritesService {
     }
     final existing = _refreshInFlight[normalizedUid];
     if (existing != null) {
-      _debug('Favorites load skipped reason=in_flight user=$normalizedUid');
       return existing;
     }
     final completer = Completer<Set<String>>();

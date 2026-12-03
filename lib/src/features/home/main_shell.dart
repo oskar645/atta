@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:ui';
+import 'dart:ui' as ui;
 
 import 'package:atta/src/features/favorites/favorites_screen.dart';
 import 'package:atta/src/features/auth/guest_auth_prompt.dart';
@@ -35,6 +35,23 @@ bool _claimColdStartVpnBanner() {
   return true;
 }
 
+class _GlassBackdrop extends StatelessWidget {
+  const _GlassBackdrop({required this.shader, required this.child});
+
+  final ui.FragmentShader? shader;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final glassShader = shader;
+    if (glassShader == null) return child;
+    return BackdropFilter(
+      filter: ui.ImageFilter.shader(glassShader),
+      child: child,
+    );
+  }
+}
+
 class MainShell extends StatefulWidget {
   const MainShell({
     super.key,
@@ -52,6 +69,7 @@ class MainShell extends StatefulWidget {
 }
 
 class _MainShellState extends State<MainShell> {
+  ui.FragmentShader? _glassShader;
   late int _i = widget.initialIndex;
   Timer? _presenceTimer;
   final _homeTabController = HomeTabController();
@@ -62,6 +80,25 @@ class _MainShellState extends State<MainShell> {
   late final Set<int> _visitedTabs = <int>{0, widget.initialIndex};
   bool _didCheckWebPromo = false;
   late final bool _showColdStartVpnBanner = _claimColdStartVpnBanner();
+
+  Future<void> _loadGlassShader() async {
+    if (kIsWeb ||
+        defaultTargetPlatform != TargetPlatform.iOS ||
+        !ui.ImageFilter.isShaderFilterSupported ||
+        const bool.fromEnvironment('ATTA_DISABLE_GLASS_REFRACTION')) {
+      return;
+    }
+    try {
+      final program = await ui.FragmentProgram.fromAsset(
+        'shaders/liquid_glass_refraction.frag',
+      );
+      if (!mounted) return;
+      final shader = program.fragmentShader();
+      setState(() => _glassShader = shader);
+    } catch (error) {
+      debugPrint('Glass refraction unavailable: $error');
+    }
+  }
 
   static const _search = Colors.blue;
   static const _fav = Colors.red;
@@ -79,6 +116,7 @@ class _MainShellState extends State<MainShell> {
   @override
   void initState() {
     super.initState();
+    _loadGlassShader();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await _startPresenceHeartbeatIfNeeded();
       _maybeShowWebAppPromo();
@@ -255,7 +293,7 @@ class _MainShellState extends State<MainShell> {
 
     const navigationBorderRadius = BorderRadius.all(Radius.circular(28));
     final navigationGlassColor = theme.brightness == Brightness.light
-        ? const Color(0xFF080D14).withValues(alpha: 0.45)
+        ? const Color(0xFF080D14).withValues(alpha: 0.50)
         : const Color(0xFF05080D).withValues(alpha: 0.30);
     final navigationGlassEdgeColor = Colors.white.withValues(
       alpha: theme.brightness == Brightness.light ? 0.24 : 0.18,
@@ -268,9 +306,7 @@ class _MainShellState extends State<MainShell> {
           fontSize: 10.5,
           fontWeight: FontWeight.w400,
           height: 1.2,
-          color: selected
-              ? Colors.white
-              : Colors.white.withValues(alpha: 0.82),
+          color: selected ? Colors.white : Colors.white.withValues(alpha: 0.82),
         );
       }),
       height: 64,
@@ -336,122 +372,125 @@ class _MainShellState extends State<MainShell> {
                             'main_shell_bottom_navigation_surface',
                           ),
                           borderRadius: navigationBorderRadius,
-                          child: BackdropFilter(
+                          child: RepaintBoundary(
                             key: const Key(
-                              'main_shell_bottom_navigation_blur',
+                              'main_shell_bottom_navigation_static_glass',
                             ),
-                            filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
-                            child: DecoratedBox(
-                              key: const Key(
-                                'main_shell_bottom_navigation_glass',
-                              ),
-                              decoration: BoxDecoration(
-                                color: navigationGlassColor,
-                                borderRadius: navigationBorderRadius,
-                                border: Border.all(
-                                  color: navigationGlassEdgeColor,
-                                  width: 0.8,
+                            child: _GlassBackdrop(
+                              shader: _glassShader,
+                              child: DecoratedBox(
+                                key: const Key(
+                                  'main_shell_bottom_navigation_glass',
                                 ),
-                              ),
-                              child: NavigationBarTheme(
-                                data: navTheme,
-                                child: NavigationBar(
-                                  selectedIndex: _i,
-                                  onDestinationSelected: _onDestinationSelected,
-                                  destinations: [
-                                    NavigationDestination(
-                                      icon: _animatedNavIcon(
-                                        index: 0,
-                                        icon: _navIcon(Icons.search),
-                                      ),
-                                      selectedIcon: _animatedNavIcon(
-                                        index: 0,
-                                        icon: _navIcon(
-                                          Icons.search,
-                                          color: _search,
+                                decoration: BoxDecoration(
+                                  color: navigationGlassColor,
+                                  borderRadius: navigationBorderRadius,
+                                  border: Border.all(
+                                    color: navigationGlassEdgeColor,
+                                    width: 0.8,
+                                  ),
+                                ),
+                                child: NavigationBarTheme(
+                                  data: navTheme,
+                                  child: NavigationBar(
+                                    selectedIndex: _i,
+                                    onDestinationSelected:
+                                        _onDestinationSelected,
+                                    destinations: [
+                                      NavigationDestination(
+                                        icon: _animatedNavIcon(
+                                          index: 0,
+                                          icon: _navIcon(Icons.search),
                                         ),
-                                      ),
-                                      label: 'Поиск',
-                                    ),
-                                    NavigationDestination(
-                                      icon: _dotIcon(
-                                        _animatedNavIcon(
-                                          index: 1,
+                                        selectedIcon: _animatedNavIcon(
+                                          index: 0,
                                           icon: _navIcon(
-                                            Icons.favorite_border,
+                                            Icons.search,
+                                            color: _search,
                                           ),
                                         ),
-                                        hasSavedSearchAlerts,
+                                        label: 'Поиск',
                                       ),
-                                      selectedIcon: _dotIcon(
-                                        _animatedNavIcon(
-                                          index: 1,
+                                      NavigationDestination(
+                                        icon: _dotIcon(
+                                          _animatedNavIcon(
+                                            index: 1,
+                                            icon: _navIcon(
+                                              Icons.favorite_border,
+                                            ),
+                                          ),
+                                          hasSavedSearchAlerts,
+                                        ),
+                                        selectedIcon: _dotIcon(
+                                          _animatedNavIcon(
+                                            index: 1,
+                                            icon: _navIcon(
+                                              Icons.favorite,
+                                              color: _fav,
+                                            ),
+                                          ),
+                                          hasSavedSearchAlerts,
+                                        ),
+                                        label: 'Избранное',
+                                      ),
+                                      NavigationDestination(
+                                        icon: _animatedNavIcon(
+                                          index: 2,
+                                          icon: _navIcon(Icons.list_alt),
+                                        ),
+                                        selectedIcon: _animatedNavIcon(
+                                          index: 2,
                                           icon: _navIcon(
-                                            Icons.favorite,
-                                            color: _fav,
+                                            Icons.list_alt,
+                                            color: _listings,
                                           ),
                                         ),
-                                        hasSavedSearchAlerts,
+                                        label: 'Объявления',
                                       ),
-                                      label: 'Избранное',
-                                    ),
-                                    NavigationDestination(
-                                      icon: _animatedNavIcon(
-                                        index: 2,
-                                        icon: _navIcon(Icons.list_alt),
-                                      ),
-                                      selectedIcon: _animatedNavIcon(
-                                        index: 2,
-                                        icon: _navIcon(
-                                          Icons.list_alt,
-                                          color: _listings,
-                                        ),
-                                      ),
-                                      label: 'Объявления',
-                                    ),
-                                    NavigationDestination(
-                                      icon: msgIcon(
-                                        _animatedNavIcon(
-                                          index: 3,
-                                          icon: _navIcon(
-                                            Icons.chat_bubble_outline,
+                                      NavigationDestination(
+                                        icon: msgIcon(
+                                          _animatedNavIcon(
+                                            index: 3,
+                                            icon: _navIcon(
+                                              Icons.chat_bubble_outline,
+                                            ),
                                           ),
                                         ),
-                                      ),
-                                      selectedIcon: msgIcon(
-                                        _animatedNavIcon(
-                                          index: 3,
-                                          icon: _navIcon(
-                                            Icons.chat_bubble_outline,
-                                            color: _msgs,
+                                        selectedIcon: msgIcon(
+                                          _animatedNavIcon(
+                                            index: 3,
+                                            icon: _navIcon(
+                                              Icons.chat_bubble_outline,
+                                              color: _msgs,
+                                            ),
                                           ),
                                         ),
+                                        label: 'Сообщения',
                                       ),
-                                      label: 'Сообщения',
-                                    ),
-                                    NavigationDestination(
-                                      icon: _dotIcon(
-                                        _animatedNavIcon(
-                                          index: 4,
-                                          icon: _navIcon(
-                                            Icons.person_outline,
+                                      NavigationDestination(
+                                        icon: _dotIcon(
+                                          _animatedNavIcon(
+                                            index: 4,
+                                            icon: _navIcon(
+                                              Icons.person_outline,
+                                            ),
                                           ),
+                                          hasAdminAlert,
                                         ),
-                                        hasAdminAlert,
-                                      ),
-                                      selectedIcon: _dotIcon(
-                                        _animatedNavIcon(
-                                          index: 4,
-                                          icon: _navIcon(
-                                            Icons.person,
-                                            color: _profile,
+                                        selectedIcon: _dotIcon(
+                                          _animatedNavIcon(
+                                            index: 4,
+                                            icon: _navIcon(
+                                              Icons.person,
+                                              color: _profile,
+                                            ),
                                           ),
+                                          hasAdminAlert,
                                         ),
-                                        hasAdminAlert,
+                                        label: 'Профиль',
                                       ),
-                                      label: 'Профиль',
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),

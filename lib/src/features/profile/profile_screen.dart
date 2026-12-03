@@ -37,6 +37,8 @@ void _debugProfileLog(String message) {
 }
 
 const Color _profileDarkSurface = Color(0xFF000000);
+const Color _profileDarkBackground = Color(0xFF080C12);
+const Color _profileLightBackground = Color(0xFFF5F8FC);
 
 Widget _profileTheme(BuildContext context, Widget child) {
   final theme = Theme.of(context);
@@ -45,7 +47,7 @@ Widget _profileTheme(BuildContext context, Widget child) {
   return Theme(
     data: isDark
         ? theme.copyWith(
-            scaffoldBackgroundColor: _profileDarkSurface,
+            scaffoldBackgroundColor: _profileDarkBackground,
             appBarTheme: theme.appBarTheme.copyWith(
               backgroundColor: _profileDarkSurface,
               surfaceTintColor: Colors.transparent,
@@ -59,7 +61,13 @@ Widget _profileTheme(BuildContext context, Widget child) {
               surfaceContainerHighest: _profileDarkSurface,
             ),
           )
-        : theme,
+        : theme.copyWith(
+            scaffoldBackgroundColor: _profileLightBackground,
+            appBarTheme: theme.appBarTheme.copyWith(
+              backgroundColor: Colors.white,
+              surfaceTintColor: Colors.transparent,
+            ),
+          ),
     child: child,
   );
 }
@@ -688,6 +696,10 @@ class _ProfileScreenState extends State<ProfileScreen>
                           ],
                           const SizedBox(height: 14),
                           _CompactStatsRow(
+                            initialRating:
+                                profile.peekMyReviewStats(user.uid)?.$1,
+                            initialReviewsCount:
+                                profile.peekMyReviewStats(user.uid)?.$2,
                             ratingAvgStream:
                                 profile.streamMyRatingAvg(user.uid),
                             reviewsCountStream:
@@ -982,6 +994,8 @@ class _StatsRow extends StatelessWidget {
 }
 
 class _CompactStatsRow extends StatelessWidget {
+  final double? initialRating;
+  final int? initialReviewsCount;
   final Stream<double> ratingAvgStream;
   final Stream<int> reviewsCountStream;
   final Stream<int> listingsStream;
@@ -989,6 +1003,8 @@ class _CompactStatsRow extends StatelessWidget {
   final VoidCallback onOpenReviews;
 
   const _CompactStatsRow({
+    this.initialRating,
+    this.initialReviewsCount,
     required this.ratingAvgStream,
     required this.reviewsCountStream,
     required this.listingsStream,
@@ -1031,6 +1047,7 @@ class _CompactStatsRow extends StatelessWidget {
         Expanded(
           child: StreamBuilder<double>(
             stream: ratingAvgStream,
+            initialData: initialRating,
             builder: (_, s) =>
                 _stat(context, (s.data ?? 0.0).toStringAsFixed(1), 'Рейтинг'),
           ),
@@ -1039,6 +1056,7 @@ class _CompactStatsRow extends StatelessWidget {
         Expanded(
           child: StreamBuilder<int>(
             stream: reviewsCountStream,
+            initialData: initialReviewsCount,
             builder: (_, s) => GestureDetector(
               onTap: onOpenReviews,
               child: _stat(context, (s.data ?? 0).toString(), 'Отзывы'),
@@ -1075,7 +1093,7 @@ class _ProfileWalletTile extends StatefulWidget {
 
 class _ProfileWalletTileState extends State<_ProfileWalletTile>
     with WidgetsBindingObserver {
-  static const Duration _resumeRefreshCooldown = Duration(seconds: 5);
+  static const Duration _resumeRefreshCooldown = Duration(minutes: 2);
   late Future<Wallet?> _future;
   String? _lastWalletErrorText;
   DateTime? _lastRefreshAt;

@@ -1,3 +1,5 @@
+import 'dart:collection';
+
 import 'package:atta/src/utils/media_url.dart';
 import 'package:atta/src/services/auth/token_storage.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -37,6 +39,18 @@ class MediaPreviewBox extends StatelessWidget {
   final Alignment alignment;
   final Color? backgroundColor;
   final ImageProvider? debugImageProvider;
+
+  static final LinkedHashSet<String> _renderedUrls = LinkedHashSet<String>();
+  static const int _renderedUrlLimit = 400;
+
+  static void _markRendered(String url) {
+    _renderedUrls
+      ..remove(url)
+      ..add(url);
+    if (_renderedUrls.length > _renderedUrlLimit) {
+      _renderedUrls.remove(_renderedUrls.first);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -93,6 +107,7 @@ class MediaPreviewBox extends StatelessWidget {
     String? token,
   }) {
     final authToken = token?.trim() ?? '';
+    final wasRendered = _renderedUrls.contains(resolvedUrl);
     return LayoutBuilder(
       builder: (context, constraints) {
         final cacheSize = _cacheSizeFor(context, constraints);
@@ -129,6 +144,7 @@ class MediaPreviewBox extends StatelessWidget {
                       )
                     : CachedNetworkImage(
                         imageUrl: resolvedUrl,
+                        cacheKey: resolvedUrl,
                         httpHeaders: authToken.isEmpty
                             ? null
                             : <String, String>{
@@ -136,8 +152,16 @@ class MediaPreviewBox extends StatelessWidget {
                               },
                         memCacheWidth: cacheSize.$1,
                         memCacheHeight: cacheSize.$2,
-                        imageBuilder: (_, imageProvider) =>
-                            _coverImage(imageProvider),
+                        fadeInDuration: wasRendered
+                            ? Duration.zero
+                            : const Duration(milliseconds: 180),
+                        fadeOutDuration: wasRendered
+                            ? Duration.zero
+                            : const Duration(milliseconds: 80),
+                        imageBuilder: (_, imageProvider) {
+                          _markRendered(resolvedUrl);
+                          return _coverImage(imageProvider);
+                        },
                         fit: BoxFit.cover,
                         alignment: alignment,
                         placeholder: (_, __) => _fallback(

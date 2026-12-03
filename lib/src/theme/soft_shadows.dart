@@ -9,6 +9,51 @@ Color attaSoftShadowColor(BuildContext context) {
       : const Color(0x1F547CA5);
 }
 
+BorderSide attaHomeOutline(BuildContext context) {
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  if (isDark) return BorderSide.none;
+  return const BorderSide(
+    color: Color(0x24547CA5),
+    width: 0.55,
+  );
+}
+
+Color attaOptimizedPageBackground(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark
+        ? const Color(0xFF080C12)
+        : const Color(0xFFF5F8FC);
+
+Color attaOptimizedSurface(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark
+        ? const Color(0xFF000000)
+        : Colors.white;
+
+/// Flat surfaces for the main feed, categories and listing details.
+Color attaPlainPageBackground(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark
+        ? const Color(0xFF080C12)
+        : Colors.white;
+
+Color attaPlainElementSurface(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark
+        ? const Color(0xFF000000)
+        : const Color(0xFFF5F6F8);
+
+List<BoxShadow> attaPlainShadows(BuildContext context) => const <BoxShadow>[];
+
+/// One small, centered shadow for search and category controls only.
+List<BoxShadow> attaControlShadows(BuildContext context) => <BoxShadow>[
+      BoxShadow(
+        color: Theme.of(context).brightness == Brightness.dark
+            ? const Color(0x33000000)
+            : const Color(0x16000000),
+        blurRadius: 4,
+        offset: Offset.zero,
+      ),
+    ];
+
+BorderSide attaPlainOutline(BuildContext context) => BorderSide.none;
+
 /// Light separation for regular cards and self-contained content blocks.
 List<BoxShadow> attaSoftCardShadows(BuildContext context) {
   final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -35,6 +80,21 @@ List<BoxShadow> attaSoftCardShadows(BuildContext context) {
 /// adjustments cannot affect the rest of the app. Its current cool-blue tone
 /// matches the approved profile surfaces.
 List<BoxShadow> attaHomeSoftCardShadows(BuildContext context) {
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  return <BoxShadow>[
+    BoxShadow(
+      color: isDark ? const Color(0x40547CA5) : const Color(0x24547CA5),
+      blurRadius: isDark ? 5 : 6,
+      spreadRadius: -0.5,
+      offset: isDark ? Offset.zero : const Offset(0, 2),
+    ),
+  ];
+}
+
+/// The previously approved cool-blue treatment used outside the main screen.
+/// Keeping it separate prevents later home-only color adjustments from
+/// changing profile and filter surfaces.
+List<BoxShadow> attaCoolSoftCardShadows(BuildContext context) {
   if (Theme.of(context).brightness == Brightness.dark) {
     return const <BoxShadow>[
       BoxShadow(
@@ -53,32 +113,6 @@ List<BoxShadow> attaHomeSoftCardShadows(BuildContext context) {
         offset: Offset(0, 4),
       ),
     ];
-  }
-  return const <BoxShadow>[
-    BoxShadow(
-      color: Color(0x38547CA5),
-      blurRadius: 3,
-      offset: Offset.zero,
-    ),
-    BoxShadow(
-      color: Color(0x20547CA5),
-      blurRadius: 10,
-      offset: Offset(0, 1),
-    ),
-    BoxShadow(
-      color: Color(0x10547CA5),
-      blurRadius: 22,
-      offset: Offset(0, 4),
-    ),
-  ];
-}
-
-/// The previously approved cool-blue treatment used outside the main screen.
-/// Keeping it separate prevents later home-only color adjustments from
-/// changing profile and filter surfaces.
-List<BoxShadow> attaCoolSoftCardShadows(BuildContext context) {
-  if (Theme.of(context).brightness == Brightness.dark) {
-    return attaHomeSoftCardShadows(context);
   }
   return const <BoxShadow>[
     BoxShadow(

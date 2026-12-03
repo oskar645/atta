@@ -35,9 +35,8 @@ import {
   serializeListing,
 } from '../../common/serializers';
 import {
-  attachSellerLevels,
-  getSellerLevels,
-  sellerLevelFromMetrics,
+  attachSellerCardMetrics,
+  getSellerCardMetrics,
 } from '../../common/seller-level';
 import { normalizeRussianPhone, validateRussianPhoneOrThrow } from '../../common/phone';
 import {
@@ -912,8 +911,8 @@ export class ListingsService {
             ).toString('base64url')
           : null;
 
-      const levels = await getSellerLevels(this.prisma, pageItems.map((listing) => listing.ownerId));
-      const enrichedItems = attachSellerLevels(pageItems, levels);
+      const metrics = await getSellerCardMetrics(this.prisma, pageItems.map((listing) => listing.ownerId));
+      const enrichedItems = attachSellerCardMetrics(pageItems, metrics);
       return {
         items: enrichedItems.map((listing) => serializeListing(listing)),
         nextCursor,
@@ -948,8 +947,8 @@ export class ListingsService {
         ? encodeFeedCursor(pageItems[pageItems.length - 1]!)
         : null;
 
-    const levels = await getSellerLevels(this.prisma, pageItems.map((listing) => listing.ownerId));
-    const enrichedItems = attachSellerLevels(pageItems, levels);
+    const metrics = await getSellerCardMetrics(this.prisma, pageItems.map((listing) => listing.ownerId));
+    const enrichedItems = attachSellerCardMetrics(pageItems, metrics);
     return {
       items: enrichedItems.map((listing) => serializeListing(listing)),
       nextCursor,
@@ -1049,13 +1048,13 @@ export class ListingsService {
         ? encodeVipListingsCursor(pageItems[pageItems.length - 1]!)
         : null;
 
-    const levels = await getSellerLevels(
+    const metrics = await getSellerCardMetrics(
       this.prisma,
       pageItems.map((promotion) => promotion.listing.ownerId),
     );
-    const enrichedItems = attachSellerLevels(
+    const enrichedItems = attachSellerCardMetrics(
       pageItems.map((promotion) => promotion.listing),
-      levels,
+      metrics,
     );
     return {
       items: enrichedItems.map((listing) => serializeListing(listing)),
@@ -1636,14 +1635,16 @@ export class ListingsService {
       throw new NotFoundException('Listing not found');
     }
 
-    const sellerLevel = await this.getSellerLevel(listing.ownerId);
+    const sellerMetrics = (await getSellerCardMetrics(this.prisma, [listing.ownerId])).get(listing.ownerId);
     const listingWithSellerLevel = {
       ...listing,
       owner: listing.owner
         ? {
             ...listing.owner,
-            seller_level: sellerLevel,
-            sellerLevel,
+            seller_level: sellerMetrics?.level ?? null,
+            sellerLevel: sellerMetrics?.level ?? null,
+            rating_avg: sellerMetrics?.ratingAverage ?? 0,
+            rating_count: sellerMetrics?.ratingCount ?? 0,
           }
         : listing.owner,
     };
@@ -1703,35 +1704,6 @@ export class ListingsService {
       throw new BadRequestException('LISTING_CONTACT_PHONE_AMBIGUOUS');
     }
     return { phone: [...phones][0] };
-  }
-
-  private async getSellerLevel(ownerId: string) {
-    const [activeListingsCount, reviews] = await Promise.all([
-      this.prisma.listing.count({
-        where: {
-          ownerId,
-          status: ListingStatus.APPROVED,
-          publishedAt: {
-            not: null,
-          },
-          deletedAt: null,
-        },
-      }),
-      this.prisma.review.findMany({
-        where: {
-          sellerId: ownerId,
-          reviewerId: { not: ownerId },
-          deletedAt: null,
-        },
-        select: {
-          id: true,
-          reviewerId: true,
-          rating: true,
-          createdAt: true,
-        },
-      }),
-    ]);
-    return sellerLevelFromMetrics(activeListingsCount, reviews, ownerId);
   }
 
   async update(id: string, authUser: AuthenticatedUser, dto: UpdateListingDto) {
@@ -2231,8 +2203,8 @@ export class ListingsService {
       );
     }
 
-    const levels = await getSellerLevels(this.prisma, pageItems.map((listing) => listing.ownerId));
-    const enrichedItems = attachSellerLevels(pageItems, levels);
+    const metrics = await getSellerCardMetrics(this.prisma, pageItems.map((listing) => listing.ownerId));
+    const enrichedItems = attachSellerCardMetrics(pageItems, metrics);
     return {
       items: enrichedItems.map((listing) =>
         serializeListing(listing, {

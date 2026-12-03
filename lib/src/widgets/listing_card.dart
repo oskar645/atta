@@ -21,6 +21,8 @@ class ListingCard extends StatelessWidget {
   final bool whiteSurfaceInLightTheme;
   final List<BoxShadow>? ordinaryCardShadows;
   final Color? mediaPlaceholderColor;
+  final BorderSide ordinaryCardBorder;
+  final Color? ordinaryCardColor;
 
   const ListingCard({
     super.key,
@@ -33,6 +35,8 @@ class ListingCard extends StatelessWidget {
     this.whiteSurfaceInLightTheme = true,
     this.ordinaryCardShadows,
     this.mediaPlaceholderColor,
+    this.ordinaryCardBorder = BorderSide.none,
+    this.ordinaryCardColor,
   });
 
   @override
@@ -56,7 +60,7 @@ class ListingCard extends StatelessWidget {
         child: Material(
           color: whiteSurfaceInLightTheme &&
                   Theme.of(context).brightness == Brightness.light
-              ? Colors.white
+              ? ordinaryCardColor ?? Colors.white
               : Theme.of(context).colorScheme.surface,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
@@ -65,7 +69,7 @@ class ListingCard extends StatelessWidget {
                     color: vipBorderColor(context),
                     width: 1.25,
                   )
-                : BorderSide.none,
+                : ordinaryCardBorder,
           ),
           shadowColor: hasVipPromotion
               ? vipAccentColor(context).withValues(alpha: 0.20)
@@ -239,7 +243,15 @@ class ListingCard extends StatelessWidget {
                           ),
                           const SizedBox(height: 2),
                           StreamBuilder<Map<String, dynamic>>(
-                            stream: reviews.streamSellerRating(listing.ownerId),
+                            stream: listing.sellerRatingCount == null
+                                ? reviews.streamSellerRating(listing.ownerId)
+                                : null,
+                            initialData: listing.sellerRatingCount == null
+                                ? null
+                                : <String, dynamic>{
+                                    'avg': listing.sellerRatingAverage ?? 0,
+                                    'count': listing.sellerRatingCount,
+                                  },
                             builder: (context, rSnap) {
                               final avg =
                                   (rSnap.data?['avg'] as num?)?.toDouble() ??
@@ -412,6 +424,8 @@ class FavoriteListingCard extends StatelessWidget {
     this.onError,
     this.whiteSurfaceInLightTheme = true,
     this.ordinaryCardShadows,
+    this.ordinaryCardBorder = BorderSide.none,
+    this.ordinaryCardColor,
     this.mediaPlaceholderColor,
   });
 
@@ -424,6 +438,8 @@ class FavoriteListingCard extends StatelessWidget {
   final ValueChanged<Object>? onError;
   final bool whiteSurfaceInLightTheme;
   final List<BoxShadow>? ordinaryCardShadows;
+  final BorderSide ordinaryCardBorder;
+  final Color? ordinaryCardColor;
   final Color? mediaPlaceholderColor;
 
   @override
@@ -440,6 +456,8 @@ class FavoriteListingCard extends StatelessWidget {
           reviews: reviews,
           whiteSurfaceInLightTheme: whiteSurfaceInLightTheme,
           ordinaryCardShadows: ordinaryCardShadows,
+          ordinaryCardBorder: ordinaryCardBorder,
+          ordinaryCardColor: ordinaryCardColor,
           mediaPlaceholderColor: mediaPlaceholderColor,
           onToggleFav: (makeFav) async {
             if (userId.trim().isEmpty) {

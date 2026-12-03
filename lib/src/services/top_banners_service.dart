@@ -1,4 +1,6 @@
-import 'dart:typed_data';
+import 'dart:async';
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 import '../models/top_banner.dart';
@@ -15,6 +17,9 @@ class TopBannersService {
   Future<TopBanner?>? _sessionSelection;
   Future<TopBanner?>? _displayReady;
   final Set<String> _impressions = {};
+  final ValueNotifier<TopBanner?> displayBanner = ValueNotifier(null);
+
+  static const _cachedBannerKey = 'top_banner_cached_payload_v1';
 
   Future<TopBanner?> selectForColdStart() => _sessionSelection ??= _select();
 
@@ -28,7 +33,30 @@ class TopBannersService {
   Future<TopBanner?> _prepareForDisplay(
     Future<void> Function(String imageUrl) preload,
   ) async {
+    final prefs = await SharedPreferences.getInstance();
+    final cached = _readCachedBanner(prefs);
+    if (cached != null && cached.imageUrl.trim().isNotEmpty) {
+      final ready = await _preloadBanner(cached, preload);
+      if (ready != null) {
+        displayBanner.value = ready;
+        _refreshCachedBanner(preload, prefs);
+        return ready;
+      }
+    }
+
     final banner = await selectForColdStart();
+    final ready = await _preloadBanner(banner, preload);
+    displayBanner.value = ready;
+    if (ready != null) {
+      await _writeCachedBanner(prefs, ready);
+    }
+    return ready;
+  }
+
+  Future<TopBanner?> _preloadBanner(
+    TopBanner? banner,
+    Future<void> Function(String imageUrl) preload,
+  ) async {
     if (banner == null || banner.imageUrl.trim().isEmpty) return null;
     final imageUrl = resolvePublicMediaUrl(
       banner.imageUrl,
@@ -42,12 +70,66 @@ class TopBannersService {
     }
   }
 
+  TopBanner? _readCachedBanner(SharedPreferences prefs) {
+    final payload = prefs.getString(_cachedBannerKey);
+    if (payload == null || payload.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(payload);
+      if (decoded is! Map) return null;
+      return TopBanner.fromMap(Map<String, dynamic>.from(decoded));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _writeCachedBanner(
+    SharedPreferences prefs,
+    TopBanner banner,
+  ) async {
+    await prefs.setString(_cachedBannerKey, jsonEncode(banner.toMap()));
+    await prefs.setString('top_banner_last_id', banner.id);
+  }
+
+  void _refreshCachedBanner(
+    Future<void> Function(String imageUrl) preload,
+    SharedPreferences prefs,
+  ) {
+    unawaited(() async {
+      try {
+        final lastId = prefs.getString('top_banner_last_id') ?? '';
+        var response = await _api.active(lastId);
+        var raw = response['banner'];
+        if (raw is! Map && lastId.isNotEmpty) {
+          response = await _api.active('');
+          raw = response['banner'];
+        }
+        if (raw is! Map) {
+          await prefs.remove(_cachedBannerKey);
+          displayBanner.value = null;
+          return;
+        }
+        final next = TopBanner.fromMap(Map<String, dynamic>.from(raw));
+        final ready = await _preloadBanner(next, preload);
+        if (ready == null) return;
+        await _writeCachedBanner(prefs, ready);
+        displayBanner.value = ready;
+        _sessionSelection = Future<TopBanner?>.value(ready);
+      } catch (_) {
+        // The cached banner intentionally remains visible while offline.
+      }
+    }());
+  }
+
   Future<TopBanner?> _select() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final response =
-          await _api.active(prefs.getString('top_banner_last_id') ?? '');
-      final raw = response['banner'];
+      final lastId = prefs.getString('top_banner_last_id') ?? '';
+      var response = await _api.active(lastId);
+      var raw = response['banner'];
+      if (raw is! Map && lastId.isNotEmpty) {
+        response = await _api.active('');
+        raw = response['banner'];
+      }
       if (raw is! Map) return null;
       final banner = TopBanner.fromMap(Map<String, dynamic>.from(raw));
       await prefs.setString('top_banner_last_id', banner.id);
