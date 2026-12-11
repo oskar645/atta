@@ -123,7 +123,10 @@ export class ContactLinkService {
         id: authUser.sessionId,
         userId: authUser.userId,
         revokedAt: null,
-        createdAt: { gte: new Date(Date.now() - RECENT_AUTH_MS) },
+        OR: [
+          { user: { phoneVerified: false } },
+          { createdAt: { gte: new Date(Date.now() - RECENT_AUTH_MS) } },
+        ],
       },
       select: { id: true },
     });

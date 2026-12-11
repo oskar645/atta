@@ -108,6 +108,7 @@ test('markRead does not allow reading hidden chat notifications', async () => {
 test('markAllSeen stores seen timestamp and returns updated counters', async () => {
   let userUpdateCalled = false;
   let updateManyCalled = false;
+  let updateFilter: any;
 
   const service = new NotificationsService(
     {} as never,
@@ -121,8 +122,9 @@ test('markAllSeen stores seen timestamp and returns updated counters', async () 
       },
       userNotification: {
         count: async () => 2,
-        updateMany: async () => {
+        updateMany: async (args: any) => {
           updateManyCalled = true;
+          updateFilter = args.where;
           return { count: 2 };
         },
       },
@@ -137,6 +139,7 @@ test('markAllSeen stores seen timestamp and returns updated counters', async () 
 
   assert.equal(userUpdateCalled, true);
   assert.equal(updateManyCalled, true);
+  assert.deepEqual(updateFilter.type.notIn, ['SAVED_SEARCH', 'FOLLOW']);
   assert.equal(result.updated_personal, 2);
   assert.ok(typeof result.global_seen_at === 'string');
 });

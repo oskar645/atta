@@ -144,7 +144,10 @@ class _NotificationsScreenState extends State<NotificationsScreen>
             child: const Text('Нет'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Theme.of(context).colorScheme.onPrimary,
+            ),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Да, удалить'),
           ),
@@ -231,6 +234,7 @@ class _NotificationsScreenState extends State<NotificationsScreen>
                 tooltip: 'Отметить все как прочитанные',
                 onPressed: () async {
                   await notifications.markAllSeen(me.uid);
+                  await notifications.markAllPersonalRead(me.uid);
                 },
                 icon: const Icon(Icons.done_all),
               ),

@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsBoolean, IsInt, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
 
 export class RecordSearchAttemptDto {
   @IsUUID('4')
@@ -17,4 +17,8 @@ export class RecordSearchAttemptDto {
 
   @IsBoolean()
   hasRestrictiveFilters!: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  identityContextKnown?: boolean;
 }

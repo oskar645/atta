@@ -1,3 +1,4 @@
+import '../home/web_marketplace_layout.dart';
 // lib/src/features/listings/add_listing_screen.dart
 import 'dart:async';
 import 'dart:io';
@@ -14,12 +15,14 @@ import 'package:atta/src/models/listing.dart';
 import 'package:atta/src/services/auth_service.dart';
 import 'package:atta/src/services/listings_service.dart';
 import 'package:atta/src/services/profile_service.dart';
+import 'package:atta/src/widgets/category_chip_label.dart';
 import 'package:atta/src/widgets/standard_search_surface.dart';
 import 'package:atta/src/widgets/atta_cool_surface.dart';
 import 'package:atta/src/services/api/api_exception.dart';
 import 'package:atta/src/utils/price_formatter.dart';
 import 'package:atta/src/utils/ru_phone.dart';
 import 'package:atta/src/utils/vehicle_specs.dart';
+import 'package:flutter/cupertino.dart' show CupertinoPicker;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:geocoding/geocoding.dart';
@@ -1000,32 +1003,41 @@ class _AddListingScreenState extends State<AddListingScreen> {
 
     await showModalBottomSheet(
       context: context,
-      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (ctx) => SafeArea(
+        top: false,
         child: StatefulBuilder(
           builder: (ctx, setModal) => Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Padding(
-                padding: EdgeInsets.fromLTRB(16, 8, 16, 8),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'Выберите доставку',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                  ),
-                ),
-              ),
+              _pickerHeader(ctx, 'Выберите доставку'),
               Flexible(
                 child: ListView(
                   shrinkWrap: true,
-                  children: _deliveryNames.entries.map((e) {
-                    final key = e.key;
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  children: _deliveryNames.entries.map((entry) {
+                    final selected = tmp[entry.key] ?? false;
+                    final colors = Theme.of(ctx).colorScheme;
                     return CheckboxListTile(
-                      value: tmp[key] ?? false,
-                      onChanged: (v) => setModal(() => tmp[key] = v ?? false),
-                      title: Text(e.value),
-                      controlAffinity: ListTileControlAffinity.leading,
+                      value: selected,
+                      onChanged: (value) => setModal(
+                        () => tmp[entry.key] = value ?? false,
+                      ),
+                      title: Text(
+                        entry.value,
+                        style: TextStyle(
+                          color: selected ? colors.onSecondaryContainer : null,
+                        ),
+                      ),
+                      secondary: _deliveryBadge(ctx, entry.key),
+                      controlAffinity: ListTileControlAffinity.trailing,
+                      dense: true,
+                      selected: selected,
+                      selectedTileColor: colors.secondaryContainer,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     );
                   }).toList(),
                 ),
@@ -1043,11 +1055,50 @@ class _AddListingScreenState extends State<AddListingScreen> {
       ),
     );
 
+    if (!mounted) return;
     setState(() {
       _delivery
         ..clear()
         ..addAll(tmp);
     });
+  }
+
+  Widget _deliveryBadge(BuildContext context, String carrier) {
+    final (label, color) = switch (carrier) {
+      'cdek' => ('СДЭК', const Color(0xFF087D42)),
+      'ozon' => ('Ozon', const Color(0xFF005BFF)),
+      'pek' => ('ПЭК', const Color(0xFF203C86)),
+      'boxberry' => ('Box', const Color(0xFFAA234A)),
+      'dpd' => ('DPD', const Color(0xFFB6113F)),
+      'delovie' => ('ДЛ', const Color(0xFF735A00)),
+      'energia' => ('Э', const Color(0xFFB64416)),
+      'kit' => ('КИТ', const Color(0xFF176D78)),
+      'pochta' => ('ПР', const Color(0xFF004D9C)),
+      _ => ('', Theme.of(context).colorScheme.onSurfaceVariant),
+    };
+    return ExcludeSemantics(
+      child: Container(
+        width: 42,
+        height: 32,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: label.isEmpty
+              ? Theme.of(context).colorScheme.surfaceContainerHighest
+              : color,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: label.isEmpty
+            ? Icon(Icons.storefront_outlined, size: 18, color: color)
+            : Text(
+                label,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+      ),
+    );
   }
 
   // ================== УМНЫЕ ПОЛЯ ==================
@@ -1172,8 +1223,9 @@ class _AddListingScreenState extends State<AddListingScreen> {
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      showDragHandle: true,
+      useSafeArea: true,
       builder: (ctx) => SafeArea(
+        top: false,
         child: StatefulBuilder(
           builder: (ctx, setM) {
             List<String> currentItems() {
@@ -1251,143 +1303,142 @@ class _AddListingScreenState extends State<AddListingScreen> {
                 v = custom;
               }
 
+              FocusScope.of(ctx).unfocus();
               setM(() => gen = (v == kAutoSkipGenerationLabel) ? null : v);
             }
 
-            return SizedBox(
-              height: MediaQuery.of(ctx).size.height * 0.86,
-              child: Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
-                    child: Row(
-                      children: [
-                        IconButton(
-                          onPressed: step == 0
-                              ? null
-                              : () => setM(() {
-                                    step -= 1;
-                                    q = '';
-                                  }),
-                          icon: const Icon(Icons.arrow_back_ios_new_rounded),
-                          iconSize: 18,
-                          tooltip: 'Назад',
-                        ),
-                        Expanded(
-                          child: Text(
-                            title(),
-                            style: const TextStyle(fontWeight: FontWeight.w800),
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: () => Navigator.pop(ctx),
-                          child: const Text('Закрыть'),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                    child: StandardSearchSurface(
-                      child: TextField(
-                        textCapitalization: TextCapitalization.sentences,
-                        decoration: const InputDecoration(
-                          prefixIcon: Icon(Icons.search),
-                          hintText: 'Поиск',
-                          border: InputBorder.none,
-                          enabledBorder: InputBorder.none,
-                          focusedBorder: InputBorder.none,
-                          isDense: true,
-                        ),
-                        onChanged: (v) => setM(() => q = v),
+            return Padding(
+              padding:
+                  EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+              child: SizedBox(
+                height: (MediaQuery.sizeOf(ctx).height * 0.82 -
+                        MediaQuery.viewInsetsOf(ctx).bottom)
+                    .clamp(0, double.infinity)
+                    .toDouble(),
+                child: Column(
+                  children: [
+                    _pickerHeader(
+                      ctx,
+                      title(),
+                      onBack: step == 0
+                          ? null
+                          : () => setM(() {
+                                step -= 1;
+                                q = '';
+                              }),
+                      trailing: TextButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text('Закрыть'),
                       ),
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: FilledButton.tonal(
-                            onPressed: () => setM(() {
-                              step = 0;
-                              q = '';
-                            }),
-                            child: Text(brand == null ? 'Марка' : 'Марка ✓'),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                      child: StandardSearchSurface(
+                        child: TextField(
+                          key: ValueKey(step),
+                          textCapitalization: TextCapitalization.sentences,
+                          decoration: const InputDecoration(
+                            prefixIcon: Icon(Icons.search),
+                            hintText: 'Поиск',
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            isDense: true,
                           ),
+                          onChanged: (v) => setM(() => q = v),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: FilledButton.tonal(
-                            onPressed: (brand == null)
-                                ? null
-                                : () => setM(() {
-                                      step = 1;
-                                      q = '';
-                                    }),
-                            child: Text(model == null ? 'Модель' : 'Модель ✓'),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: FilledButton.tonal(
-                            onPressed: (brand == null || model == null)
-                                ? null
-                                : () => setM(() {
-                                      step = 2;
-                                      q = '';
-                                    }),
-                            child: const Text('Поколение'),
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
-                  const Divider(height: 1),
-                  Expanded(
-                    child: ListView.separated(
-                      itemCount: items.length,
-                      separatorBuilder: (_, __) => const Divider(height: 1),
-                      itemBuilder: (_, i) {
-                        final v = items[i];
-                        return ListTile(
-                          title: Text(v),
-                          onTap: () => pickItem(v),
-                        );
-                      },
-                    ),
-                  ),
-                  SafeArea(
-                    top: false,
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: FilledButton(
-                        onPressed: () {
-                          if (brand == null || model == null) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Выберите марку и модель'),
+                    if (MediaQuery.viewInsetsOf(ctx).bottom == 0)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          children: [
+                            for (final (index, label, enabled) in [
+                              (0, brand == null ? 'Марка' : 'Марка ✓', true),
+                              (
+                                1,
+                                model == null ? 'Модель' : 'Модель ✓',
+                                brand != null
                               ),
-                            );
-                            return;
-                          }
-                          setState(() {
-                            _autoBrand = brand;
-                            _autoModel = model;
-                            _autoGen = gen;
-                          });
-                          _rebuildTitleFromSelections();
-                          Navigator.pop(ctx);
-                        },
-                        child: Text(
-                          (brand == null || model == null)
-                              ? 'Выбери марку и модель'
-                              : 'Применить: $brand $model ${gen ?? ''}'.trim(),
+                              (2, 'Поколение', brand != null && model != null),
+                            ])
+                              ChoiceChip(
+                                label: Text(label),
+                                selected: step == index,
+                                showCheckmark: false,
+                                visualDensity: VisualDensity.compact,
+                                onSelected: enabled
+                                    ? (_) => setM(() {
+                                          if (step != index) q = '';
+                                          step = index;
+                                        })
+                                    : null,
+                              ),
+                          ],
                         ),
                       ),
+                    const Divider(height: 1),
+                    Expanded(
+                      child: ListView.builder(
+                        key: PageStorageKey(step),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
+                        itemCount: items.length,
+                        itemBuilder: (_, i) {
+                          final value = items[i];
+                          final selected = switch (step) {
+                            0 => value == brand,
+                            1 => value == model,
+                            _ => value == (gen ?? kAutoSkipGenerationLabel),
+                          };
+                          return _pickerOption(
+                            ctx,
+                            value,
+                            selected: selected,
+                            hasNext: step < 2,
+                            onTap: () => pickItem(value),
+                          );
+                        },
+                      ),
                     ),
-                  ),
-                ],
+                    if (MediaQuery.viewInsetsOf(ctx).bottom == 0)
+                      SafeArea(
+                        top: false,
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: FilledButton(
+                            onPressed: () {
+                              if (brand == null || model == null) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Выберите марку и модель'),
+                                  ),
+                                );
+                                return;
+                              }
+                              setState(() {
+                                _autoBrand = brand;
+                                _autoModel = model;
+                                _autoGen = gen;
+                              });
+                              _rebuildTitleFromSelections();
+                              Navigator.pop(ctx);
+                            },
+                            child: Text(
+                              (brand == null || model == null)
+                                  ? 'Выбери марку и модель'
+                                  : 'Применить: $brand $model ${gen ?? ''}'
+                                      .trim(),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             );
           },
@@ -1741,6 +1792,179 @@ class _AddListingScreenState extends State<AddListingScreen> {
     }
   }
 
+  Widget _pickerField({
+    required String label,
+    required String value,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: InputDecorator(
+        decoration: InputDecoration(
+          labelText: label,
+          suffixIcon: const Icon(Icons.expand_more_rounded),
+        ),
+        isEmpty: value.isEmpty,
+        child: Text(value, maxLines: 2, overflow: TextOverflow.ellipsis),
+      ),
+    );
+  }
+
+  Future<String?> _openListingOptions(
+    String title,
+    List<String> options,
+    String selected, {
+    String Function(String)? label,
+    bool showCategoryIcons = false,
+  }) {
+    return showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => SafeArea(
+        top: false,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * 0.72,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _pickerHeader(context, title),
+              Flexible(
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                  itemCount: options.length,
+                  itemBuilder: (context, index) {
+                    final option = options[index];
+                    return _pickerOption(
+                      context,
+                      label?.call(option) ?? option,
+                      selected: selected == option,
+                      leading: showCategoryIcons
+                          ? CategoryPickerIcon(
+                              category: option,
+                              selected: selected == option,
+                            )
+                          : null,
+                      onTap: () => Navigator.pop(context, option),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _pickerHeader(
+    BuildContext context,
+    String title, {
+    VoidCallback? onBack,
+    Widget? trailing,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(6, 2, 12, 2),
+      child: Row(
+        children: [
+          IconButton(
+            tooltip: 'Назад',
+            onPressed: onBack ?? () => Navigator.pop(context),
+            icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
+          ),
+          Expanded(
+            child: Text(
+              title,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+            ),
+          ),
+          if (trailing != null) trailing,
+        ],
+      ),
+    );
+  }
+
+  Widget _pickerOption(
+    BuildContext context,
+    String label, {
+    required bool selected,
+    required VoidCallback onTap,
+    bool hasNext = false,
+    Widget? leading,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+    return ListTile(
+      dense: true,
+      visualDensity: VisualDensity.compact,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      selected: selected,
+      selectedTileColor: colors.secondaryContainer,
+      selectedColor: colors.onSecondaryContainer,
+      leading: leading,
+      title: Text(label),
+      trailing: selected
+          ? const Icon(Icons.check_rounded, size: 18)
+          : hasNext
+              ? const Icon(Icons.chevron_right_rounded, size: 18)
+              : null,
+      onTap: onTap,
+    );
+  }
+
+  Future<void> _openCarYearPicker() async {
+    const firstVehicleYear = 1886;
+    final latestYear = DateTime.now().year + 1;
+    final existingYear = int.tryParse(_carYear.text);
+    final initialYear = existingYear ?? DateTime.now().year;
+    final firstYear =
+        initialYear < firstVehicleYear ? initialYear : firstVehicleYear;
+    final lastYear = initialYear > latestYear ? initialYear : latestYear;
+    var year = initialYear;
+    final result = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _pickerHeader(
+              context,
+              'Год выпуска',
+              trailing: TextButton(
+                onPressed: () => Navigator.pop(context, year.toString()),
+                child: const Text('Готово'),
+              ),
+            ),
+            SizedBox(
+              height: 164,
+              child: _CarYearWheel(
+                firstYear: firstYear,
+                lastYear: lastYear,
+                initialYear: initialYear,
+                onChanged: (value) => year = value,
+              ),
+            ),
+            if (existingYear != null)
+              TextButton(
+                onPressed: () => Navigator.pop(context, ''),
+                child: const Text('Очистить'),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || result == null) return;
+    setState(() => _carYear.text = result);
+  }
+
   Widget _selectTile({
     required String title,
     required String value,
@@ -1957,474 +2181,526 @@ class _AddListingScreenState extends State<AddListingScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          DropdownButtonFormField<String>(
-            initialValue: _category,
-            items: categories
-                .map(
-                  (c) => DropdownMenuItem(
-                    value: c,
-                    child: Text(_categoryLabel(c)),
-                  ),
-                )
-                .toList(),
-            onChanged: (v) {
-              setState(() {
-                _category = v ?? _category;
-                // Сбросить подкатегорию при смене категории
-                final subs = kSubcategories[_category] ?? [];
-                _subcategory = subs.isNotEmpty ? subs.first : '';
-                _resetSmartFields();
-                _rebuildTitleFromSelections();
-              });
-            },
-            decoration: const InputDecoration(labelText: 'Категория'),
-          ),
-
-          const SizedBox(height: 12),
-
-          // ✅ Подкатегория (если она есть)
-          if (kSubcategories.containsKey(_category))
-            DropdownButtonFormField<String>(
-              initialValue: _subcategory,
-              items: (kSubcategories[_category] ?? [])
-                  .map((c) => DropdownMenuItem(value: c, child: Text(c)))
-                  .toList(),
-              onChanged: (v) {
-                setState(() {
-                  _subcategory = v ?? _subcategory;
-                  if (!_isPassengerCar) {
-                    _autoBrand = null;
-                    _autoModel = null;
-                    _autoGen = null;
-                  }
-                  _rebuildTitleFromSelections();
-                });
-              },
-              decoration: const InputDecoration(labelText: 'Вид товара'),
-            ),
-
-          if (kSubcategories.containsKey(_category)) const SizedBox(height: 12),
-
-          // ✅ Недвижимость: сделка
-          if (_isRealEstate) ...[
-            _drop(
-              label: 'Сделка',
-              value: _dealType,
-              items: _dealTypes,
-              onChanged: (v) => setState(() {
-                _dealType = v ?? _dealType;
-                _rebuildTitleFromSelections();
-              }),
-            ),
-            const SizedBox(height: 12),
-          ],
-
-          // ✅ Одежда: тип
-          if (_isClothes) ...[
-            _drop(
-              label: 'Тип одежды',
-              value: _clothesType,
-              items: _clothesTypes,
-              onChanged: (v) => setState(() {
-                _clothesType = v ?? _clothesType;
-                _rebuildTitleFromSelections();
-              }),
-            ),
-            const SizedBox(height: 12),
-          ],
-
-          // ✅ Авто: марка/модель/поколение
-          if (_isPassengerCar) ...[
-            _selectTile(
-              title: 'Марка • Модель • Поколение (в одном окне)',
-              value: autoLine,
-              onTap: _openAutoPickerOneWindow,
-            ),
-            const SizedBox(height: 12),
-          ],
-
-          // ✅ Электроника: подкатегория
-          if (_isElectronics) ...[
-            _selectTile(
-              title: 'Подкатегория (в одном окне)',
-              value: _electronicsSub ?? '',
-              onTap: _openElectronicsPickerOneWindow,
-            ),
-            const SizedBox(height: 12),
-          ],
-
-          TextField(
-            controller: _title,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: InputDecoration(
-              labelText: _isPassengerCar
-                  ? 'Название (автозаполнение можно править)'
-                  : 'Название',
-            ),
-          ),
-
-          const SizedBox(height: 12),
-
-          if (_isAutoParts) ...[
-            TextField(
-              controller: _oemPartNumber,
-              textCapitalization: TextCapitalization.characters,
-              decoration: const InputDecoration(
-                labelText: 'Номер детали (OEM)',
+          WebMarketplaceColumns(
+            primary: [
+              _pickerField(
+                label: 'Категория',
+                value: _categoryLabel(_category),
+                onTap: () async {
+                  final value = await _openListingOptions(
+                    'Категория',
+                    categories,
+                    _category,
+                    label: _categoryLabel,
+                    showCategoryIcons: true,
+                  );
+                  if (!mounted || value == null) return;
+                  setState(() {
+                    _category = value;
+                    final subs = kSubcategories[_category] ?? [];
+                    _subcategory = subs.isNotEmpty ? subs.first : '';
+                    _resetSmartFields();
+                    _rebuildTitleFromSelections();
+                  });
+                },
               ),
-            ),
-            const SizedBox(height: 12),
-          ],
+              const SizedBox(height: 12),
+              if (kSubcategories.containsKey(_category))
+                _pickerField(
+                  label: 'Вид товара',
+                  value: _subcategory,
+                  onTap: () async {
+                    final value = await _openListingOptions(
+                      'Вид товара',
+                      kSubcategories[_category]!,
+                      _subcategory,
+                    );
+                    if (!mounted || value == null) return;
+                    setState(() {
+                      _subcategory = value;
+                      if (!_isPassengerCar) {
+                        _autoBrand = null;
+                        _autoModel = null;
+                        _autoGen = null;
+                      }
+                      _rebuildTitleFromSelections();
+                    });
+                  },
+                ),
 
-          if (_isClothes) ...[
-            _selectTile(
-              title: 'Размер',
-              value: _clothesSize?.trim() ?? '',
-              onTap: _openClothesSizePicker,
-              leading: const Icon(Icons.straighten_outlined),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Необязательно',
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.outline,
-                fontSize: 12,
-              ),
-            ),
-            const SizedBox(height: 12),
-          ],
+              if (kSubcategories.containsKey(_category))
+                const SizedBox(height: 12),
 
-          TextField(
-            controller: _price,
-            keyboardType: TextInputType.number,
-            inputFormatters: [PriceThousandsInputFormatter()],
-            decoration: const InputDecoration(labelText: 'Цена (₽)'),
-          ),
+              // ✅ Недвижимость: сделка
+              if (_isRealEstate) ...[
+                _drop(
+                  label: 'Сделка',
+                  value: _dealType,
+                  items: _dealTypes,
+                  onChanged: (v) => setState(() {
+                    _dealType = v ?? _dealType;
+                    _rebuildTitleFromSelections();
+                  }),
+                ),
+                const SizedBox(height: 12),
+              ],
 
-          const SizedBox(height: 12),
+              // ✅ Одежда: тип
+              if (_isClothes) ...[
+                _drop(
+                  label: 'Тип одежды',
+                  value: _clothesType,
+                  items: _clothesTypes,
+                  onChanged: (v) => setState(() {
+                    _clothesType = v ?? _clothesType;
+                    _rebuildTitleFromSelections();
+                  }),
+                ),
+                const SizedBox(height: 12),
+              ],
 
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(
-                child: YandexAddressField(
-                  controller: _city,
-                  label: 'Город / адрес (Яндекс)',
-                  onSelected: (_) => setState(() {}),
+              // ✅ Авто: марка/модель/поколение
+              if (_isPassengerCar) ...[
+                _selectTile(
+                  title: 'Марка • Модель • Поколение (в одном окне)',
+                  value: autoLine,
+                  onTap: _openAutoPickerOneWindow,
+                ),
+                const SizedBox(height: 12),
+              ],
+
+              // ✅ Электроника: подкатегория
+              if (_isElectronics) ...[
+                _selectTile(
+                  title: 'Подкатегория (в одном окне)',
+                  value: _electronicsSub ?? '',
+                  onTap: _openElectronicsPickerOneWindow,
+                ),
+                const SizedBox(height: 12),
+              ],
+
+              TextField(
+                controller: _title,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: InputDecoration(
+                  labelText: _isPassengerCar
+                      ? 'Название (автозаполнение можно править)'
+                      : 'Название',
                 ),
               ),
-              const SizedBox(width: 8),
-              Tooltip(
-                message: 'Выбрать на карте',
-                child: Material(
-                  color: const Color(0xFF2E7D32),
-                  borderRadius: BorderRadius.circular(12),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(12),
-                    onTap: _openMap,
-                    child: const SizedBox(
-                      width: 48,
-                      height: 48,
-                      child: Icon(Icons.map_outlined, color: Colors.white),
+
+              const SizedBox(height: 12),
+
+              if (_isAutoParts) ...[
+                TextField(
+                  controller: _oemPartNumber,
+                  textCapitalization: TextCapitalization.characters,
+                  decoration: const InputDecoration(
+                    labelText: 'Номер детали (OEM)',
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+
+              if (_isClothes) ...[
+                _selectTile(
+                  title: 'Размер',
+                  value: _clothesSize?.trim() ?? '',
+                  onTap: _openClothesSizePicker,
+                  leading: const Icon(Icons.straighten_outlined),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Необязательно',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.outline,
+                    fontSize: 12,
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+
+              TextField(
+                controller: _price,
+                keyboardType: TextInputType.number,
+                inputFormatters: [PriceThousandsInputFormatter()],
+                decoration: const InputDecoration(labelText: 'Цена (₽)'),
+              ),
+
+              const SizedBox(height: 12),
+
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: YandexAddressField(
+                      controller: _city,
+                      label: 'Город / адрес (Яндекс)',
+                      onSelected: (_) => setState(() {}),
                     ),
                   ),
-                ),
-              ),
-            ],
-          ),
-
-          if (_isAuto) ...[
-            const SizedBox(height: 18),
-            TextField(
-              controller: _carYear,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Год выпуска (например: 2018)',
-              ),
-            ),
-            const SizedBox(height: 12),
-            _carParametersTile(),
-          ],
-
-          const SizedBox(height: 12),
-
-          TextField(
-            controller: _phone,
-            keyboardType: TextInputType.phone,
-            onChanged: (_) => setState(() {}),
-            inputFormatters: const <TextInputFormatter>[
-              RuPhoneInputFormatter(),
-            ],
-            decoration: InputDecoration(
-              labelText: 'Телефон (для звонка)',
-              helperText: _phone.text.trim().isEmpty
-                  ? 'Укажите номер телефона для связи с покупателями'
-                  : 'Будет показано как: ${formatRussianPhone(_phone.text)}',
-            ),
-          ),
-
-          AttaIosSwitchTheme(
-            child: SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(
-                _phoneHidden
-                    ? 'Номер скрыт в объявлении'
-                    : 'Номер показан в объявлении',
-              ),
-              subtitle: Text(
-                _phoneHidden
-                    ? _phone.text.trim().isEmpty
-                        ? 'Кнопка звонка не показывается без номера телефона'
-                        : 'Покупатель не увидит номер в карточке, но сможет нажать “Позвонить”'
-                    : 'Покупатель увидит ваш номер прямо в объявлении',
-              ),
-              value: _phoneHidden,
-              onChanged: (v) => setState(() => _phoneHidden = v),
-            ),
-          ),
-
-          const SizedBox(height: 12),
-
-          TextField(
-            controller: _desc,
-            textCapitalization: TextCapitalization.sentences,
-            maxLines: 5,
-            decoration: const InputDecoration(labelText: 'Описание'),
-          ),
-
-          const SizedBox(height: 16),
-
-          Text(
-            'Доставка',
-            style: TextStyle(
-              fontWeight: FontWeight.w700,
-              color: Theme.of(context).colorScheme.onSurface,
-            ),
-          ),
-          const SizedBox(height: 8),
-
-          AttaCoolSurface(
-            borderRadius: 12,
-            child: InkWell(
-              onTap: _openDeliveryPicker,
-              borderRadius: BorderRadius.circular(12),
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-                child: Row(
-                  children: [
-                    const Icon(Icons.local_shipping_outlined, size: 20),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        _deliverySummary(),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.outline,
+                  const SizedBox(width: 8),
+                  Tooltip(
+                    message: 'Выбрать на карте',
+                    child: Material(
+                      color: const Color(0xFF2E7D32),
+                      borderRadius: BorderRadius.circular(12),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: _openMap,
+                        child: const SizedBox(
+                          width: 48,
+                          height: 48,
+                          child: Icon(Icons.map_outlined, color: Colors.white),
                         ),
                       ),
                     ),
-                    const Icon(Icons.chevron_right),
-                  ],
+                  ),
+                ],
+              ),
+
+              if (_isAuto) ...[
+                const SizedBox(height: 18),
+                _pickerField(
+                  label: 'Год выпуска',
+                  value: _carYear.text,
+                  onTap: _openCarYearPicker,
+                ),
+                const SizedBox(height: 12),
+                _carParametersTile(),
+              ],
+
+              const SizedBox(height: 12),
+
+              TextField(
+                controller: _phone,
+                keyboardType: TextInputType.phone,
+                onChanged: (_) => setState(() {}),
+                inputFormatters: const <TextInputFormatter>[
+                  RuPhoneInputFormatter(),
+                ],
+                decoration: InputDecoration(
+                  labelText: 'Телефон (для звонка)',
+                  helperText: _phone.text.trim().isEmpty
+                      ? 'Укажите номер телефона для связи с покупателями'
+                      : 'Будет показано как: ${formatRussianPhone(_phone.text)}',
                 ),
               ),
-            ),
-          ),
 
-          const SizedBox(height: 16),
-
-          Row(
-            children: [
-              FilledButton.icon(
-                onPressed: (!_canEditPhotoSelection || _photoItems.length >= 10)
-                    ? null
-                    : _openPhotoMenu,
-                icon: const Icon(Icons.add_a_photo_outlined),
-                label: Text('Фото (${_photoItems.length}/10)'),
+              AttaIosSwitchTheme(
+                child: SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    _phoneHidden
+                        ? 'Номер скрыт в объявлении'
+                        : 'Номер показан в объявлении',
+                  ),
+                  subtitle: Text(
+                    _phoneHidden
+                        ? _phone.text.trim().isEmpty
+                            ? 'Кнопка звонка не показывается без номера телефона'
+                            : 'Покупатель не увидит номер в карточке, но сможет нажать “Позвонить”'
+                        : 'Покупатель увидит ваш номер прямо в объявлении',
+                  ),
+                  value: _phoneHidden,
+                  onChanged: (v) => setState(() => _phoneHidden = v),
+                ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  _draftListingId.isEmpty
-                      ? 'Добавьте минимум 1 фото — так лучше продаётся.'
-                      : (_hasFailedPhotos
-                          ? 'Есть ошибки загрузки. Повторите только отмеченные фото.'
-                          : 'Фото привязаны к черновику объявления.'),
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.outline,
+
+              const SizedBox(height: 12),
+
+              TextField(
+                controller: _desc,
+                textCapitalization: TextCapitalization.sentences,
+                maxLines: 5,
+                decoration: const InputDecoration(labelText: 'Описание'),
+              ),
+
+              const SizedBox(height: 16),
+
+              Text(
+                'Доставка',
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
+              ),
+              const SizedBox(height: 8),
+
+              AttaCoolSurface(
+                borderRadius: 12,
+                child: InkWell(
+                  onTap: _openDeliveryPicker,
+                  borderRadius: BorderRadius.circular(12),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 14),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.local_shipping_outlined, size: 20),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            _deliverySummary(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.outline,
+                            ),
+                          ),
+                        ),
+                        const Icon(Icons.chevron_right),
+                      ],
+                    ),
                   ),
                 ),
               ),
+
+              const SizedBox(height: 16),
             ],
-          ),
-
-          if (_hasFailedPhotos) ...[
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              onPressed: _saving || _isUploadingPhotos ? null : _save,
-              icon: const Icon(Icons.refresh),
-              label: const Text('Повторить загрузку фото'),
-            ),
-          ],
-
-          const SizedBox(height: 12),
-
-          if (_photoItems.isNotEmpty)
-            SizedBox(
-              height: 138,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: _photoItems.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 8),
-                itemBuilder: (_, i) {
-                  final item = _photoItems[i];
-                  final statusColor = _photoStatusColor(context, item);
-                  return SizedBox(
-                    width: 110,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Stack(
-                            children: [
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(12),
-                                child: kIsWeb
-                                    ? Container(
-                                        width: 110,
-                                        height: 110,
-                                        color: Colors.black12,
-                                        alignment: Alignment.center,
-                                        child:
-                                            const Icon(Icons.photo, size: 28),
-                                      )
-                                    : Image.file(
-                                        item.file,
-                                        width: 110,
-                                        height: 110,
-                                        fit: BoxFit.cover,
-                                      ),
-                              ),
-                              if (item.state ==
-                                      _ListingDraftPhotoState.preparing ||
-                                  item.state ==
-                                      _ListingDraftPhotoState.uploading)
-                                Positioned.fill(
-                                  child: Container(
-                                    decoration: BoxDecoration(
-                                      color:
-                                          Colors.black.withValues(alpha: 0.28),
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    alignment: Alignment.center,
-                                    child: const SizedBox(
-                                      width: 22,
-                                      height: 22,
-                                      child: CircularProgressIndicator(
-                                          strokeWidth: 2),
-                                    ),
-                                  ),
-                                ),
-                              if (item.state == _ListingDraftPhotoState.failed)
-                                Positioned.fill(
-                                  child: InkWell(
-                                    onTap: () => _uploadPhotoItem(item.localId),
-                                    borderRadius: BorderRadius.circular(12),
-                                    child: Container(
-                                      decoration: BoxDecoration(
-                                        color: Colors.black
-                                            .withValues(alpha: 0.42),
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      alignment: Alignment.center,
-                                      child: const Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(
-                                            Icons.refresh,
-                                            color: Colors.white,
-                                            size: 20,
-                                          ),
-                                          SizedBox(height: 4),
-                                          Text(
-                                            'Повторить',
-                                            style: TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              if (item.state ==
-                                  _ListingDraftPhotoState.deleting)
-                                Positioned.fill(
-                                  child: Container(
-                                    decoration: BoxDecoration(
-                                      color:
-                                          Colors.black.withValues(alpha: 0.28),
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    alignment: Alignment.center,
-                                    child: const SizedBox(
-                                      width: 22,
-                                      height: 22,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              Positioned(
-                                right: 0,
-                                top: 0,
-                                child: IconButton(
-                                  icon: const Icon(Icons.close),
-                                  onPressed: item.state ==
-                                          _ListingDraftPhotoState.deleting
-                                      ? null
-                                      : () => _removePhotoAt(i),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          _photoStatusLabel(item),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: statusColor,
-                            fontWeight:
-                                item.state == _ListingDraftPhotoState.failed
-                                    ? FontWeight.w600
-                                    : FontWeight.w500,
-                          ),
-                        ),
-                      ],
+            secondary: [
+              Row(
+                children: [
+                  FilledButton.icon(
+                    onPressed:
+                        (!_canEditPhotoSelection || _photoItems.length >= 10)
+                            ? null
+                            : _openPhotoMenu,
+                    icon: const Icon(Icons.add_a_photo_outlined),
+                    label: Text('Фото (${_photoItems.length}/10)'),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      _draftListingId.isEmpty
+                          ? 'Добавьте минимум 1 фото — так лучше продаётся.'
+                          : (_hasFailedPhotos
+                              ? 'Есть ошибки загрузки. Повторите только отмеченные фото.'
+                              : 'Фото привязаны к черновику объявления.'),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.outline,
+                      ),
                     ),
-                  );
+                  ),
+                ],
+              ),
+              if (_hasFailedPhotos) ...[
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: _saving || _isUploadingPhotos ? null : _save,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Повторить загрузку фото'),
+                ),
+              ],
+              const SizedBox(height: 12),
+              if (_photoItems.isNotEmpty)
+                SizedBox(
+                  height: 138,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: _photoItems.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 8),
+                    itemBuilder: (_, i) {
+                      final item = _photoItems[i];
+                      final statusColor = _photoStatusColor(context, item);
+                      return SizedBox(
+                        width: 110,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Stack(
+                                children: [
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(12),
+                                    child: kIsWeb
+                                        ? Container(
+                                            width: 110,
+                                            height: 110,
+                                            color: Colors.black12,
+                                            alignment: Alignment.center,
+                                            child: const Icon(Icons.photo,
+                                                size: 28),
+                                          )
+                                        : Image.file(
+                                            item.file,
+                                            width: 110,
+                                            height: 110,
+                                            fit: BoxFit.cover,
+                                          ),
+                                  ),
+                                  if (item.state ==
+                                          _ListingDraftPhotoState.preparing ||
+                                      item.state ==
+                                          _ListingDraftPhotoState.uploading)
+                                    Positioned.fill(
+                                      child: Container(
+                                        decoration: BoxDecoration(
+                                          color: Colors.black
+                                              .withValues(alpha: 0.28),
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: const SizedBox(
+                                          width: 22,
+                                          height: 22,
+                                          child: CircularProgressIndicator(
+                                              strokeWidth: 2),
+                                        ),
+                                      ),
+                                    ),
+                                  if (item.state ==
+                                      _ListingDraftPhotoState.failed)
+                                    Positioned.fill(
+                                      child: InkWell(
+                                        onTap: () =>
+                                            _uploadPhotoItem(item.localId),
+                                        borderRadius: BorderRadius.circular(12),
+                                        child: Container(
+                                          decoration: BoxDecoration(
+                                            color: Colors.black
+                                                .withValues(alpha: 0.42),
+                                            borderRadius:
+                                                BorderRadius.circular(12),
+                                          ),
+                                          alignment: Alignment.center,
+                                          child: const Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(
+                                                Icons.refresh,
+                                                color: Colors.white,
+                                                size: 20,
+                                              ),
+                                              SizedBox(height: 4),
+                                              Text(
+                                                'Повторить',
+                                                style: TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  if (item.state ==
+                                      _ListingDraftPhotoState.deleting)
+                                    Positioned.fill(
+                                      child: Container(
+                                        decoration: BoxDecoration(
+                                          color: Colors.black
+                                              .withValues(alpha: 0.28),
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: const SizedBox(
+                                          width: 22,
+                                          height: 22,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  Positioned(
+                                    right: 0,
+                                    top: 0,
+                                    child: IconButton(
+                                      icon: const Icon(Icons.close),
+                                      onPressed: item.state ==
+                                              _ListingDraftPhotoState.deleting
+                                          ? null
+                                          : () => _removePhotoAt(i),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              _photoStatusLabel(item),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: statusColor,
+                                fontWeight:
+                                    item.state == _ListingDraftPhotoState.failed
+                                        ? FontWeight.w600
+                                        : FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              const SizedBox(height: 16),
+              ListingVideoField(
+                enabled: !_saving,
+                onChanged: (video, unresolved) {
+                  _video = video;
+                  _videoUnresolved = unresolved;
                 },
               ),
-            ),
-
-          const SizedBox(height: 16),
-          ListingVideoField(
-            enabled: !_saving,
-            onChanged: (video, unresolved) {
-              _video = video;
-              _videoUnresolved = unresolved;
-            },
+              const SizedBox(height: 90),
+            ],
           ),
-
-          const SizedBox(height: 90),
         ],
+      ),
+    );
+  }
+}
+
+class _CarYearWheel extends StatefulWidget {
+  const _CarYearWheel({
+    required this.firstYear,
+    required this.lastYear,
+    required this.initialYear,
+    required this.onChanged,
+  });
+
+  final int firstYear;
+  final int lastYear;
+  final int initialYear;
+  final ValueChanged<int> onChanged;
+
+  @override
+  State<_CarYearWheel> createState() => _CarYearWheelState();
+}
+
+class _CarYearWheelState extends State<_CarYearWheel> {
+  late final _controller = FixedExtentScrollController(
+    initialItem: widget.lastYear - widget.initialYear,
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return CupertinoPicker.builder(
+      scrollController: _controller,
+      itemExtent: 38,
+      childCount: widget.lastYear - widget.firstYear + 1,
+      onSelectedItemChanged: (index) {
+        widget.onChanged(widget.lastYear - index);
+      },
+      itemBuilder: (context, index) => Center(
+        child: Text(
+          '${widget.lastYear - index}',
+          style: theme.textTheme.titleLarge,
+        ),
       ),
     );
   }

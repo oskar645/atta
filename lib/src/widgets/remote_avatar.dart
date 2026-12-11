@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:atta/src/utils/media_url.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:atta/src/widgets/skeletons.dart';
@@ -15,6 +17,7 @@ class RemoteAvatar extends StatelessWidget {
     this.imageProvider,
     this.isLoading = false,
     this.categoryHint = 'avatars',
+    this.enablePreview = true,
   });
 
   final String imageUrl;
@@ -25,6 +28,7 @@ class RemoteAvatar extends StatelessWidget {
   final ImageProvider<Object>? imageProvider;
   final bool isLoading;
   final String categoryHint;
+  final bool enablePreview;
 
   @override
   Widget build(BuildContext context) {
@@ -89,7 +93,7 @@ class RemoteAvatar extends StatelessWidget {
       );
     }
 
-    return SizedBox(
+    final avatar = SizedBox(
       width: size,
       height: size,
       child: Stack(
@@ -115,6 +119,59 @@ class RemoteAvatar extends StatelessWidget {
             ),
         ],
       ),
+    );
+    if (!enablePreview || trimmedUrl.isEmpty || isLoading) return avatar;
+    return GestureDetector(
+      onTap: () => showDialog<void>(
+        context: context,
+        barrierColor: Colors.black54,
+        builder: (dialogContext) => BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+          child: Dialog(
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(28),
+                  child: ClipOval(
+                    child: SizedBox.square(
+                      dimension: 220,
+                      child: CachedNetworkImage(
+                        imageUrl: trimmedUrl,
+                        fit: BoxFit.cover,
+                        placeholder: (_, __) => const Center(
+                          child: CircularProgressIndicator(),
+                        ),
+                        errorWidget: (_, __, ___) => Center(
+                          child: Icon(
+                            Icons.person_rounded,
+                            size: 96,
+                            color: Theme.of(dialogContext)
+                                .colorScheme
+                                .onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: 0,
+                  right: 0,
+                  child: IconButton(
+                    tooltip: 'Закрыть фото',
+                    onPressed: () => Navigator.of(dialogContext).pop(),
+                    icon: const Icon(Icons.close, color: Colors.white),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      child: avatar,
     );
   }
 }

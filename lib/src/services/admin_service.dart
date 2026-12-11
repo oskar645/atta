@@ -285,6 +285,18 @@ class AdminService {
           String? cursor}) =>
       _api.allSearches(
           period: period, search: search, limit: limit, cursor: cursor);
+  Future<Map<String, dynamic>> searchOccurrences({
+    required String normalizedQuery,
+    required bool allSearches,
+    required String period,
+    String? cursor,
+  }) =>
+      _api.searchOccurrences(
+        normalizedQuery: normalizedQuery,
+        allSearches: allSearches,
+        period: period,
+        cursor: cursor,
+      );
   Future<Map<String, dynamic>> repeatedMessages() => _api.repeatedMessages();
   Future<Map<String, dynamic>> popularCategories({String period = 'month'}) =>
       _api.popularCategories(period: period);
@@ -498,6 +510,16 @@ class AdminService {
           required String to,
           required String ticketPrice}) =>
       _api.raffleSummary(from: from, to: to, ticketPrice: ticketPrice);
+
+  Future<Map<String, dynamic>> raffleRegistrations({
+    String? from,
+    String? to,
+    String? asOf,
+    int start = 1,
+    int limit = 50,
+  }) =>
+      _api.raffleRegistrations(
+          from: from, to: to, asOf: asOf, start: start, limit: limit);
 
   Future<Map<String, dynamic>> raffleParticipants(
           {required String from,

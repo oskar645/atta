@@ -17,7 +17,4 @@ Promise.resolve(_flutter.loader.load({
   }
 }).catch((error) => {
   console.error("ATTA Flutter bootstrap failed", error);
-  if (typeof window.attaShowBootstrapError === "function") {
-    window.attaShowBootstrapError();
-  }
 });

@@ -333,6 +333,60 @@ class NotificationsService {
             title == savedSearchNotificationTitle);
   }
 
+  bool isFollowedListingNotification(Map<String, dynamic> row) {
+    final payload = row['payload'];
+    return row['scope'] == 'personal' &&
+        row['type'] == 'follow' &&
+        payload is Map &&
+        payload['actionType'] == 'follow_listing';
+  }
+
+  String notificationPayloadId(Map<String, dynamic> row, String key) {
+    final payload = row['payload'];
+    return payload is Map ? (payload[key] ?? '').toString() : '';
+  }
+
+  Stream<int> streamUnreadFavoritesCount(String userId) =>
+      streamPersonal(userId).map((rows) => rows
+          .where((row) =>
+              row['is_read'] != true &&
+              (isSavedSearchNotification(row) ||
+                  isFollowedListingNotification(row)))
+          .length);
+
+  int peekUnreadFavoritesCount(String userId) => peekPersonal(userId)
+      .where((row) =>
+          row['is_read'] != true &&
+          (isSavedSearchNotification(row) ||
+              isFollowedListingNotification(row)))
+      .length;
+
+  Stream<int> streamUnreadFollowedListingCount(String userId) =>
+      streamPersonal(userId).map((rows) => rows
+          .where((row) =>
+              row['is_read'] != true && isFollowedListingNotification(row))
+          .length);
+
+  Future<void> markMatchingFavoriteNotificationsRead(
+    String userId, {
+    required String actionType,
+    required String key,
+    required String value,
+  }) async {
+    if (value.isEmpty) return;
+    await preload(userId);
+    final rows = peekPersonal(userId);
+    for (final row in rows) {
+      if (row['is_read'] == true ||
+          notificationPayloadId(row, 'actionType') != actionType ||
+          notificationPayloadId(row, key) != value) {
+        continue;
+      }
+      final id = (row['id'] ?? '').toString();
+      if (id.isNotEmpty) await markPersonalReadById(id);
+    }
+  }
+
   Stream<int> streamUnreadSavedSearchCount(String userId) {
     _debugSource('Notifications source: Timeweb');
     return streamPersonal(userId)
@@ -371,7 +425,9 @@ class NotificationsService {
       response['global_seen_at'] ?? response['globalSeenAt'],
     );
     for (final row in _mergedRowsForUser(userId)) {
-      if (row['scope'] == 'personal') {
+      if (row['scope'] == 'personal' &&
+          !isSavedSearchNotification(row) &&
+          !isFollowedListingNotification(row)) {
         _markNotificationReadInCaches((row['id'] ?? '').toString());
       }
     }
@@ -379,7 +435,9 @@ class NotificationsService {
     if (cachedRows != null) {
       for (final row in cachedRows) {
         if ((row['scope'] ?? '').toString() == 'personal' &&
-            row['user_id']?.toString() == userId) {
+            row['user_id']?.toString() == userId &&
+            !isSavedSearchNotification(row) &&
+            !isFollowedListingNotification(row)) {
           row['is_read'] = true;
         }
       }

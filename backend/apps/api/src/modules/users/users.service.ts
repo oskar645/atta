@@ -283,6 +283,13 @@ export class UsersService {
           status: {
             in: [ListingStatus.ARCHIVED, ListingStatus.SOLD],
           },
+          publishedAt: {
+            not: null,
+          },
+          OR: [
+            { status: ListingStatus.SOLD },
+            { status: ListingStatus.ARCHIVED, moderatedBy: null },
+          ],
           deletedAt: null,
         },
       }),

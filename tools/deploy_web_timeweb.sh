@@ -25,6 +25,22 @@ cd "${PROJECT_DIR}"
 echo "[1/5] Building Flutter Web..."
 flutter build web --release --no-version-check
 
+# Give each compiled entrypoint a distinct URL so browsers do not reuse an
+# older main.dart.js after an atomic release switch.
+python3 - <<'PY'
+from hashlib import sha256
+from pathlib import Path
+
+main = Path('build/web/main.dart.js')
+bootstrap = Path('build/web/flutter_bootstrap.js')
+old = '"mainJsPath":"main.dart.js"'
+content = bootstrap.read_text()
+if content.count(old) != 1:
+    raise SystemExit('Expected one Flutter mainJsPath in bootstrap')
+version = sha256(main.read_bytes()).hexdigest()[:16]
+bootstrap.write_text(content.replace(old, f'"mainJsPath":"main.dart.js?v={version}"'))
+PY
+
 echo "[2/5] Generating web static files..."
 node tools/generate_web_static.mjs
 

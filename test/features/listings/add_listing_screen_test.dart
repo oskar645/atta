@@ -66,6 +66,22 @@ void main() {
     expect(find.text('Необязательно'), findsOneWidget);
     expect(_textFieldWithLabel('Пробег (необязательно)'), findsNothing);
 
+    await tester.ensureVisible(_pickerWithLabel('Год выпуска'));
+    await tester.pumpAndSettle();
+    await tester.tap(_pickerWithLabel('Год выпуска'));
+    await tester.pumpAndSettle();
+    final year = DateTime.now().year.toString();
+    expect(find.text(year), findsOneWidget);
+    await tester.tap(find.text('Готово'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: _pickerWithLabel('Год выпуска'),
+        matching: find.text(year),
+      ),
+      findsOneWidget,
+    );
+
     await tester.tap(find.text('Параметры авто'));
     await tester.pumpAndSettle();
 
@@ -343,12 +359,16 @@ void main() {
     );
 
     await tester.pumpAndSettle();
-    await tester.tap(_dropdownWithLabel('Категория'));
+    await tester.tap(_pickerWithLabel('Категория'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Недвижимость').last);
     await tester.pumpAndSettle();
 
-    expect(_dropdownWithLabel('Вид товара'), findsOneWidget);
+    await tester.tap(_pickerWithLabel('Вид товара'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Назад'));
+    await tester.pumpAndSettle();
+    expect(_pickerWithLabel('Вид товара'), findsOneWidget);
     expect(_dropdownWithLabel('Сделка'), findsOneWidget);
     expect(_dropdownWithLabel('Тип недвижимости'), findsNothing);
 
@@ -387,6 +407,13 @@ Finder _textFieldWithLabel(String label) {
   return find.byWidgetPredicate(
     (widget) =>
         widget is TextField && _decorationHasLabel(widget.decoration, label),
+  );
+}
+
+Finder _pickerWithLabel(String label) {
+  return find.byWidgetPredicate(
+    (widget) =>
+        widget is InputDecorator && widget.decoration.labelText == label,
   );
 }
 

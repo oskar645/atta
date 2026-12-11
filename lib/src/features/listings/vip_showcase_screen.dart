@@ -1,3 +1,4 @@
+import '../home/web_marketplace_layout.dart';
 import 'dart:async';
 
 import 'package:atta/src/widgets/atta_refresh_indicator.dart';
@@ -284,7 +285,9 @@ class _VipShowcaseScreenState extends State<VipShowcaseScreen> {
               child: Builder(
                 builder: (context) {
                   if (_initialLoading && _items.isEmpty) {
-                    return const SkeletonListingGrid(
+                    return SkeletonListingGrid(
+                      crossAxisCount:
+                          WebMarketplaceLayout.showcaseColumns(context),
                       physics: AlwaysScrollableScrollPhysics(),
                     );
                   }
@@ -318,8 +321,9 @@ class _VipShowcaseScreenState extends State<VipShowcaseScreen> {
                           ),
                           padding: const EdgeInsets.all(10),
                           gridDelegate:
-                              const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 2,
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount:
+                                WebMarketplaceLayout.showcaseColumns(context),
                             mainAxisSpacing: 8,
                             crossAxisSpacing: 8,
                             childAspectRatio: 0.72,

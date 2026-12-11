@@ -17,6 +17,7 @@ const listing = () => ({ id: 'listing', ownerId: 'seller', title: 'Toyota Coroll
 
 function harness() {
   let search: SavedSearch | null = saved();
+  let followers: Array<{ followerId: string; sellerId: string }> = [];
   let row = listing();
   let textMatches = true;
   const alerts = new Set<string>();
@@ -30,13 +31,17 @@ function harness() {
       return row.status === ListingStatus.APPROVED && !row.deletedAt && (!where.AND || textMatches) ? row : null;
     } },
     savedSearch: { findMany: async () => search ? [search] : [], findUnique: async () => search },
+    userFollow: { findMany: async () => followers },
     $queryRaw: async () => [],
     savedSearchAlert: { createMany: async ({ data }: any) => {
       const key = data[0].savedSearchId + data[0].listingId;
       if (alerts.has(key)) return { count: 0 };
       alerts.add(key); return { count: 1 };
     } },
-    userNotification: { create: async ({ data }: any) => {
+    userNotification: { findFirst: async ({ where }: any) => records.find(record =>
+      record.userId === where.userId && record.type === where.type &&
+      record.payload?.listingId === where.payload?.equals) ?? null,
+      create: async ({ data }: any) => {
       const record = { ...data, id: `n${records.length}`, createdAt: new Date(), isRead: false };
       records.push(record); return record;
     } },
@@ -44,6 +49,7 @@ function harness() {
   };
   const service = new SavedSearchAlertsService(prisma, { publishNotification: async (n: any) => emitted.push(n) } as never);
   return { service, records, emitted, setSearch: (s: SavedSearch | null) => search = s,
+    setFollowers: (items: Array<{ followerId: string; sellerId: string }>) => followers = items,
     setListing: (l: Listing) => row = l, mismatchText: () => textMatches = false };
 }
 
@@ -57,6 +63,17 @@ test('approved match creates exactly one persistent alert and navigable notifica
   assert.equal(h.records[0].type, 'SAVED_SEARCH');
   assert.equal(h.records[0].isRead, false);
   assert.deepEqual(h.records[0].payload, { actionType: 'saved_search', listingId: 'listing', savedSearchId: 'search' });
+});
+test('approved listing alerts a follower once', async () => {
+  const h = harness();
+  h.setSearch(null);
+  h.setFollowers([{ followerId: 'buyer', sellerId: 'seller' }]);
+  await h.service.notifyApprovedListing('listing');
+  await h.service.notifyApprovedListing('listing');
+  assert.equal(h.records.length, 1);
+  assert.equal(h.records[0].type, 'FOLLOW');
+  assert.deepEqual(h.records[0].payload,
+    { actionType: 'follow_listing', listingId: 'listing', sellerId: 'seller' });
 });
 for (const status of [ListingStatus.PENDING, ListingStatus.REJECTED, ListingStatus.ARCHIVED, ListingStatus.DELETED, ListingStatus.SOLD]) {
   test(`${status} does not alert`, async () => {

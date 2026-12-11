@@ -9,6 +9,7 @@ const listingStatuses = [
   'deleted',
   'archived',
   'all',
+  'recent',
 ] as const;
 
 const listingPeriods = ['today', '7d', 'month', 'all'] as const;

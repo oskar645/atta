@@ -111,3 +111,34 @@ class CategoryChipLabel extends StatelessWidget {
     );
   }
 }
+
+class CategoryPickerIcon extends StatelessWidget {
+  const CategoryPickerIcon({
+    super.key,
+    required this.category,
+    required this.selected,
+  });
+
+  final String category;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return ExcludeSemantics(
+      child: Container(
+        width: 32,
+        height: 32,
+        decoration: BoxDecoration(
+          color: selected ? colors.surface : colors.primaryContainer,
+          borderRadius: BorderRadius.circular(9),
+        ),
+        child: Icon(
+          categoryIcon(category) ?? Icons.grid_view_rounded,
+          size: 18,
+          color: selected ? colors.onSurface : colors.onPrimaryContainer,
+        ),
+      ),
+    );
+  }
+}

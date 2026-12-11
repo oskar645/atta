@@ -625,6 +625,62 @@ export const buildListingSearchSql = (
   )`;
 };
 
+/** Lower numbers are more relevant. The broad matcher decides eligibility first. */
+export const buildListingSearchRankSql = (
+  search: string | null | undefined,
+  alias = 'l',
+): Prisma.Sql => {
+  const value = normalizeSearchText(search);
+  if (!value) return Prisma.sql`0`;
+
+  const table = Prisma.raw(alias);
+  const exact = value.toLowerCase();
+  const title = Prisma.sql`lower(coalesce(${table}."title", ''))`;
+  const description = Prisma.sql`lower(coalesce(${table}."description", ''))`;
+  const codeCandidates = extractOemSearchCandidates(value);
+  const codeMatch = codeCandidates.length
+    ? Prisma.sql`(${Prisma.join(codeCandidates.map((candidate) => Prisma.sql`(
+        ${table}."oem_part_number_normalized" = ${candidate}
+        OR ${sqlCarValuesNormalizedCodeEquals(alias, candidate)}
+      )`), ' OR ')})`
+    : Prisma.sql`FALSE`;
+  const searchableCode = codeCandidates.find((candidate) =>
+    candidate.length >= 5 && /\d/.test(candidate),
+  );
+  const embeddedCodeMatch = searchableCode
+    ? Prisma.sql`(
+        regexp_replace(upper(coalesce(${table}."title", '')), '[^A-Z0-9]+', '', 'g') LIKE ${`%${searchableCode}%`}
+        OR regexp_replace(upper(coalesce(${table}."description", '')), '[^A-Z0-9]+', '', 'g') LIKE ${`%${searchableCode}%`}
+      )`
+    : Prisma.sql`FALSE`;
+
+  const characteristicMatch = Prisma.sql`EXISTS (
+    SELECT 1 FROM jsonb_each_text(coalesce(${table}."car"::jsonb, '{}'::jsonb)) AS c("key", "value")
+    WHERE lower(c."value") = ${exact} OR lower(c."value") LIKE ${`%${exact}%`}
+  )`;
+  const carNameMatch = Prisma.sql`(
+    lower(concat_ws(' ', ${table}."car"->>'brand', ${table}."car"->>'model')) LIKE ${`%${exact}%`}
+    OR lower(concat_ws(' ', ${table}."car"->>'brand', ${table}."car"->>'model', ${table}."car"->>'generation')) LIKE ${`%${exact}%`}
+  )`;
+  const otherCharacteristicMatch = Prisma.sql`(
+    lower(coalesce(${table}."subcategory", '')) LIKE ${`%${exact}%`}
+    OR lower(coalesce(${table}."deal_type", '')) LIKE ${`%${exact}%`}
+    OR lower(coalesce(${table}."real_estate_type", '')) LIKE ${`%${exact}%`}
+    OR lower(coalesce(${table}."clothes_type", '')) LIKE ${`%${exact}%`}
+    OR lower(coalesce(${table}."clothes_size", '')) LIKE ${`%${exact}%`}
+  )`;
+
+  return Prisma.sql`CASE
+    WHEN ${codeMatch} THEN 0
+    WHEN ${embeddedCodeMatch} THEN 1
+    WHEN ${title} = ${exact} THEN 1
+    WHEN ${title} LIKE ${`%${exact}%`} THEN 2
+    WHEN ${carNameMatch} OR ${characteristicMatch} OR ${otherCharacteristicMatch} THEN 3
+    WHEN ${description} LIKE ${`%${exact}%`} THEN 4
+    ELSE 5
+  END`;
+};
+
 export const listingSearchDebugVariants = (search: string) => ({
   tokens: tokenizeSearchText(search).map((token) => ({
     token,

@@ -559,6 +559,10 @@ void main() {
         find.byKey(const Key('admin_moderation_inline_spinner')),
         findsNothing,
       );
+
+      await tester.tap(find.text('Последние'));
+      await tester.pumpAndSettle();
+      expect(adminService.lastListingsStatus, 'recent');
     },
   );
 
@@ -1073,6 +1077,7 @@ class _FakeAdminService extends AdminService {
   final List<String> markedSections = <String>[];
   bool _showPending = true;
   int listingsCalls = 0;
+  String? lastListingsStatus;
   int isAdminStreamCalls = 0;
   int pendingModerationStreamCalls = 0;
   int unreadSupportStreamCalls = 0;
@@ -1308,6 +1313,7 @@ class _FakeAdminService extends AdminService {
     bool forceRefresh = false,
   }) async {
     listingsCalls += 1;
+    lastListingsStatus = status;
     if (status == 'all') {
       await Future<void>.delayed(const Duration(milliseconds: 200));
       return <String, dynamic>{

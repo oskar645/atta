@@ -25,9 +25,10 @@ class PreparedImage {
 
 class ImagePreparationService {
   static const int chatMaxBytes = 2 * 1024 * 1024;
-  static const int listingTargetBytes = 2500 * 1024;
-  static const int listingHardMaxBytes = 8 * 1024 * 1024;
-  static const int avatarMaxBytes = 2 * 1024 * 1024;
+  static const int listingTargetBytes = 5 * 1024 * 1024;
+  static const int listingHardMaxBytes = 5 * 1024 * 1024;
+  static const int avatarMaxBytes = 500 * 1024;
+  static const int avatarTargetBytes = 300 * 1024;
   static const Set<String> _supportedMimeTypes = <String>{
     'image/jpeg',
     'image/png',
@@ -90,9 +91,9 @@ class ImagePreparationService {
   Future<PreparedImage> prepareAvatar(File file) {
     return _prepareImageFile(
       file,
-      targetBytes: avatarMaxBytes,
+      targetBytes: avatarTargetBytes,
       maxBytes: avatarMaxBytes,
-      maxDimension: 1200,
+      maxDimension: 640,
       minQuality: 78,
       maxQuality: 86,
       squareCrop: true,
@@ -108,9 +109,9 @@ class ImagePreparationService {
     return _prepareImageBytes(
       bytes,
       fileName: fileName,
-      targetBytes: avatarMaxBytes,
+      targetBytes: avatarTargetBytes,
       maxBytes: avatarMaxBytes,
-      maxDimension: 1200,
+      maxDimension: 640,
       minQuality: 78,
       maxQuality: 86,
       squareCrop: true,
@@ -247,6 +248,20 @@ class ImagePreparationService {
       );
     }
 
+    if (!squareCrop &&
+        originalBytes.length <= targetBytes &&
+        decoded.width <= maxDimension &&
+        decoded.height <= maxDimension &&
+        _supportedMimeTypes.contains(mimeType)) {
+      return PreparedImage(
+        bytes: originalBytes,
+        fileName: fileName,
+        contentType: mimeType,
+        originalBytes: originalBytes.length,
+        compressedBytes: originalBytes.length,
+      );
+    }
+
     var working = squareCrop ? _squareCrop(decoded) : decoded;
     working = _resizeIfNeeded(working, maxDimension);
 
@@ -264,8 +279,10 @@ class ImagePreparationService {
     }
 
     var resizeDimension = maxDimension;
-    while (bestBytes.length > targetBytes && resizeDimension > 1280) {
-      resizeDimension = math.max(960, resizeDimension - 240);
+    final minimumDimension = squareCrop ? 320 : 1280;
+    while (
+        bestBytes.length > targetBytes && resizeDimension > minimumDimension) {
+      resizeDimension = math.max(minimumDimension, resizeDimension - 160);
       working = _resizeIfNeeded(
         squareCrop ? _squareCrop(decoded) : decoded,
         resizeDimension,

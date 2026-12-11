@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:atta/src/services/api/api_exception.dart';
 import 'package:atta/src/services/auth_service.dart';
 import 'package:atta/src/services/main_shell_controller.dart';
+import 'package:atta/src/widgets/mobile_startup_animation.dart';
 import 'blocked_account_screen.dart';
 import 'passwordless_screen.dart';
 import 'package:atta/src/services/auth/pending_passwordless_storage.dart';
@@ -16,11 +17,13 @@ class AuthGate extends StatefulWidget {
     this.authenticatedBuilder,
     this.unauthenticatedBuilder,
     this.bootstrapTimeout = _defaultBootstrapTimeout,
+    this.animateStartup = false,
   });
 
   final WidgetBuilder? authenticatedBuilder;
   final WidgetBuilder? unauthenticatedBuilder;
   final Duration bootstrapTimeout;
+  final bool animateStartup;
 
   static const Duration _defaultBootstrapTimeout = Duration(seconds: 10);
 
@@ -31,6 +34,7 @@ class AuthGate extends StatefulWidget {
 class _AuthGateState extends State<AuthGate> {
   StreamSubscription<AuthSessionEvent>? _sub;
   bool _ready = false;
+  bool _firstStartupCycleDone = false;
   bool _pendingResumeChecked = false;
   String? _initError;
 
@@ -101,6 +105,13 @@ class _AuthGateState extends State<AuthGate> {
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthService>();
+
+    if (widget.animateStartup &&
+        (!_firstStartupCycleDone || (!_ready && !auth.isAuthenticated))) {
+      return MobileStartupAnimation(
+        onFirstCycle: () => setState(() => _firstStartupCycleDone = true),
+      );
+    }
 
     if (auth.isAuthenticated) {
       if (auth.currentUser?.isBlocked == true) {

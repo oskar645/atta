@@ -23,6 +23,7 @@ class FeedAdBanner extends StatefulWidget {
   final ValueChanged<FeedAd>? onTapAd;
   final ValueChanged<FeedAd>? onDisplayedAdChanged;
   final bool showBadge;
+  final BoxFit imageFit;
 
   const FeedAdBanner({
     super.key,
@@ -31,6 +32,7 @@ class FeedAdBanner extends StatefulWidget {
     this.onTapAd,
     this.onDisplayedAdChanged,
     this.showBadge = true,
+    this.imageFit = BoxFit.cover,
   });
 
   @visibleForTesting
@@ -143,7 +145,7 @@ class _FeedAdBannerState extends State<FeedAdBanner> {
                   else
                     CachedNetworkImage(
                       imageUrl: imageUrl,
-                      fit: BoxFit.cover,
+                      fit: widget.imageFit,
                       fadeInDuration: const Duration(milliseconds: 180),
                       fadeOutDuration: const Duration(milliseconds: 120),
                       placeholder: (_, __) => Container(

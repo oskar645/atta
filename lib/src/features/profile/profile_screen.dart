@@ -1,3 +1,4 @@
+import '../home/web_marketplace_layout.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -77,9 +78,11 @@ class ProfileScreen extends StatefulWidget {
     super.key,
     this.pickImage,
     this.precacheAvatar,
+    this.inDialog = false,
   });
 
   final Future<XFile?> Function(ImageSource source)? pickImage;
+  final bool inDialog;
   final Future<void> Function(BuildContext context, String imageUrl)?
       precacheAvatar;
 
@@ -483,6 +486,9 @@ class _ProfileScreenState extends State<ProfileScreen>
     );
 
     if (ok == true) {
+      if (widget.inDialog && context.mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
+      }
       await auth.signOut();
     }
   }
@@ -501,7 +507,18 @@ class _ProfileScreenState extends State<ProfileScreen>
     admin.bindAdminUser(user.uid);
 
     final scaffold = Scaffold(
-      appBar: AppBar(title: const Text('Профиль'), centerTitle: false),
+      appBar: AppBar(
+        title: const Text('Профиль'),
+        centerTitle: false,
+        actions: [
+          if (widget.inDialog)
+            IconButton(
+              tooltip: 'Закрыть',
+              onPressed: () => Navigator.of(context, rootNavigator: true).pop(),
+              icon: const Icon(Icons.close),
+            ),
+        ],
+      ),
       body: StreamBuilder<Map<String, dynamic>>(
         key: ValueKey('profile-stream-${user.uid}'),
         initialData: (() {
@@ -576,261 +593,296 @@ class _ProfileScreenState extends State<ProfileScreen>
               'profile-layout-${snap.connectionState.name}',
             ),
             children: [
-              Container(
-                padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).brightness == Brightness.light
-                      ? Colors.white
-                      : Theme.of(context).colorScheme.surfaceContainerHighest,
-                  boxShadow: attaHomeSoftCardShadows(context),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    GestureDetector(
-                      key: const Key('profile_avatar_tap_target'),
-                      onTap: _isAvatarUploading
-                          ? null
-                          : () => _pickAndUploadAvatar(context, user.uid),
-                      child: _Avatar(
-                        photoUrl: avatar,
-                        fallbackText: name,
-                        previewBytes: _avatarPreviewBytes,
-                        isLoading: _isAvatarUploading,
-                      ),
+              WebMarketplaceColumns(
+                secondaryWidth: 440,
+                primary: [
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).brightness == Brightness.light
+                          ? Colors.white
+                          : Theme.of(context)
+                              .colorScheme
+                              .surfaceContainerHighest,
+                      boxShadow: attaHomeSoftCardShadows(context),
                     ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          InkWell(
-                            borderRadius: BorderRadius.circular(10),
-                            onTap: () => _editName(context, user.uid, name),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 2),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      name,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                          width: 84,
+                          height: 84,
+                          child: Stack(
+                            children: [
+                              _Avatar(
+                                photoUrl: avatar,
+                                fallbackText: name,
+                                previewBytes: _avatarPreviewBytes,
+                                isLoading: _isAvatarUploading,
+                              ),
+                              Positioned(
+                                right: 0,
+                                bottom: 0,
+                                child: IconButton.filledTonal(
+                                  key: const Key('profile_avatar_tap_target'),
+                                  tooltip: 'Изменить фото профиля',
+                                  style: IconButton.styleFrom(
+                                    fixedSize: const Size(34, 34),
+                                    minimumSize: const Size(34, 34),
+                                    padding: EdgeInsets.zero,
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                  icon: const Icon(Icons.camera_alt, size: 18),
+                                  onPressed: _isAvatarUploading
+                                      ? null
+                                      : () => _pickAndUploadAvatar(
+                                          context, user.uid),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              InkWell(
+                                borderRadius: BorderRadius.circular(10),
+                                onTap: () => _editName(context, user.uid, name),
+                                child: Padding(
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 2),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          name,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                              fontSize: 22,
+                                              fontWeight: FontWeight.w800),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Icon(Icons.edit,
+                                          size: 18,
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .outline),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 2),
+                                child: Wrap(
+                                  spacing: 10,
+                                  runSpacing: 6,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Text(
+                                      phoneDisplay.isEmpty
+                                          ? 'Телефон не указан'
+                                          : phoneDisplay,
+                                      key: const ValueKey(
+                                        'profile-phone-display',
+                                      ),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                          fontSize: 22,
-                                          fontWeight: FontWeight.w800),
+                                      style: TextStyle(
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .outline),
                                     ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Icon(Icons.edit,
-                                      size: 18,
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .outline),
-                                ],
+                                    if (sellerLevel != null)
+                                      SellerLevelBadge(
+                                        level: sellerLevel,
+                                        size: SellerLevelBadgeSize.large,
+                                      ),
+                                  ],
+                                ),
                               ),
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 2),
-                            child: Wrap(
-                              spacing: 10,
-                              runSpacing: 6,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
+                              const SizedBox(height: 5),
+                              if (!(phoneVerified &&
+                                  hasVisibleEmail &&
+                                  emailVerified))
+                                _ProfileVerificationStatus(
+                                  verified: false,
+                                  label: hasVisibleEmail && emailVerified
+                                      ? 'Подтвердите номер телефона'
+                                      : 'Подтвердите электронную почту',
+                                  onTap: () async {
+                                    await Navigator.of(context).push(
+                                      MaterialPageRoute(
+                                        builder: (_) => const SecurityScreen(),
+                                      ),
+                                    );
+                                    if (mounted) {
+                                      await _refreshProfileOnResume();
+                                    }
+                                  },
+                                ),
+                              if (memberSince.isNotEmpty) ...[
+                                const SizedBox(height: 5),
                                 Text(
-                                  phoneDisplay.isEmpty
-                                      ? 'Телефон не указан'
-                                      : phoneDisplay,
-                                  key: const ValueKey(
-                                    'profile-phone-display',
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                                  memberSince,
+                                  key: const ValueKey('profile-member-since'),
                                   style: TextStyle(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .outline),
+                                    fontSize: 10.5,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                                  ),
                                 ),
-                                if (sellerLevel != null)
-                                  SellerLevelBadge(
-                                    level: sellerLevel,
-                                    size: SellerLevelBadgeSize.large,
-                                  ),
                               ],
-                            ),
-                          ),
-                          const SizedBox(height: 5),
-                          if (!(phoneVerified &&
-                              hasVisibleEmail &&
-                              emailVerified))
-                            _ProfileVerificationStatus(
-                              verified: false,
-                              label: hasVisibleEmail && emailVerified
-                                  ? 'Подтвердите номер телефона'
-                                  : 'Подтвердите электронную почту',
-                              onTap: () async {
-                                await Navigator.of(context).push(
-                                  MaterialPageRoute(
-                                    builder: (_) => const SecurityScreen(),
-                                  ),
-                                );
-                                if (mounted) {
-                                  await _refreshProfileOnResume();
-                                }
-                              },
-                            ),
-                          if (memberSince.isNotEmpty) ...[
-                            const SizedBox(height: 5),
-                            Text(
-                              memberSince,
-                              key: const ValueKey('profile-member-since'),
-                              style: TextStyle(
-                                fontSize: 10.5,
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant,
+                              const SizedBox(height: 14),
+                              _CompactStatsRow(
+                                initialRating:
+                                    profile.peekMyReviewStats(user.uid)?.$1,
+                                initialReviewsCount:
+                                    profile.peekMyReviewStats(user.uid)?.$2,
+                                ratingAvgStream:
+                                    profile.streamMyRatingAvg(user.uid),
+                                reviewsCountStream:
+                                    profile.streamMyReviewsCount(user.uid),
+                                listingsStream:
+                                    profile.streamMyListingsCount(user.uid),
+                                followersStream:
+                                    follows.streamFollowersCount(user.uid),
+                                onOpenReviews: () {
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute(
+                                      builder: (_) => SellerReviewsScreen(
+                                        sellerId: user.uid,
+                                        sellerName: name,
+                                        listingId: '',
+                                      ),
+                                    ),
+                                  );
+                                },
                               ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                ],
+                secondary: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Column(
+                      children: [
+                        const _ProfileWalletTile(),
+                        const SizedBox(height: 10),
+                        _ProfileActionSurface(
+                          leading: const Icon(Icons.settings_outlined),
+                          title: const Text('Настройки'),
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                  builder: (_) => const SettingsScreen()),
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 10),
+                        _ProfileActionSurface(
+                          leading: const Icon(Icons.person_add_alt_1_outlined),
+                          title: const Text('Пригласить друга'),
+                          subtitle:
+                              const Text('Поделиться ссылкой на мой профиль'),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => _shareProfileInvite(
+                            context,
+                            referralCode: user.referralCode ?? '',
+                            name: name,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        _ProfileActionSurface(
+                          leading: const Icon(Icons.dark_mode_outlined),
+                          title: const Text('Тёмная тема'),
+                          trailing: AttaIosSwitchTheme(
+                            child: Switch(
+                              value: context.watch<ThemeService>().mode ==
+                                  ThemeMode.dark,
+                              onChanged: (v) =>
+                                  context.read<ThemeService>().toggle(v),
                             ),
-                          ],
-                          const SizedBox(height: 14),
-                          _CompactStatsRow(
-                            initialRating:
-                                profile.peekMyReviewStats(user.uid)?.$1,
-                            initialReviewsCount:
-                                profile.peekMyReviewStats(user.uid)?.$2,
-                            ratingAvgStream:
-                                profile.streamMyRatingAvg(user.uid),
-                            reviewsCountStream:
-                                profile.streamMyReviewsCount(user.uid),
-                            listingsStream:
-                                profile.streamMyListingsCount(user.uid),
-                            followersStream:
-                                follows.streamFollowersCount(user.uid),
-                            onOpenReviews: () {
-                              Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => SellerReviewsScreen(
-                                    sellerId: user.uid,
-                                    sellerName: name,
-                                    listingId: '',
-                                  ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        if (user.isAdmin && !widget.inDialog) ...[
+                          StreamBuilder<bool>(
+                            stream: admin.streamNeedsAttention(),
+                            initialData: false,
+                            builder: (context, attSnap) {
+                              final hasAlert = attSnap.data == true;
+
+                              return _ProfileActionSurface(
+                                leading: Stack(
+                                  clipBehavior: Clip.none,
+                                  children: [
+                                    const Icon(
+                                        Icons.admin_panel_settings_outlined),
+                                    if (hasAlert)
+                                      const Positioned(
+                                        right: -2,
+                                        top: -2,
+                                        child: Icon(Icons.brightness_1,
+                                            size: 10, color: Colors.red),
+                                      ),
+                                  ],
                                 ),
+                                title: Row(
+                                  children: [
+                                    const Expanded(
+                                      child: Text(
+                                        'Админ-панель',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    if (hasAlert) ...[
+                                      const SizedBox(width: 6),
+                                      const Icon(Icons.brightness_1,
+                                          size: 8, color: Colors.red),
+                                    ],
+                                  ],
+                                ),
+                                subtitle: Text(
+                                  hasAlert
+                                      ? 'Есть новые задачи: проверьте разделы'
+                                      : 'Управление приложением',
+                                ),
+                                trailing: const Icon(Icons.chevron_right),
+                                onTap: () {
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute(
+                                        builder: (_) => const AdminScreen()),
+                                  );
+                                },
                               );
                             },
                           ),
+                          const SizedBox(height: 10),
                         ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Column(
-                  children: [
-                    const _ProfileWalletTile(),
-                    const SizedBox(height: 10),
-                    _ProfileActionSurface(
-                      leading: const Icon(Icons.settings_outlined),
-                      title: const Text('Настройки'),
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                              builder: (_) => const SettingsScreen()),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 10),
-                    _ProfileActionSurface(
-                      leading: const Icon(Icons.person_add_alt_1_outlined),
-                      title: const Text('Пригласить друга'),
-                      subtitle: const Text('Поделиться ссылкой на мой профиль'),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => _shareProfileInvite(
-                        context,
-                        referralCode: user.referralCode ?? '',
-                        name: name,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    _ProfileActionSurface(
-                      leading: const Icon(Icons.dark_mode_outlined),
-                      title: const Text('Тёмная тема'),
-                      trailing: AttaIosSwitchTheme(
-                        child: Switch(
-                          value: context.watch<ThemeService>().mode ==
-                              ThemeMode.dark,
-                          onChanged: (v) =>
-                              context.read<ThemeService>().toggle(v),
+                        _ProfileActionSurface(
+                          leading: const Icon(Icons.logout, color: Colors.red),
+                          title: const Text('Выйти',
+                              style: TextStyle(color: Colors.red)),
+                          onTap: () => _confirmLogout(context),
                         ),
-                      ),
+                      ],
                     ),
-                    const SizedBox(height: 10),
-                    if (user.isAdmin) ...[
-                      StreamBuilder<bool>(
-                        stream: admin.streamNeedsAttention(),
-                        initialData: false,
-                        builder: (context, attSnap) {
-                          final hasAlert = attSnap.data == true;
-
-                          return _ProfileActionSurface(
-                            leading: Stack(
-                              clipBehavior: Clip.none,
-                              children: [
-                                const Icon(Icons.admin_panel_settings_outlined),
-                                if (hasAlert)
-                                  const Positioned(
-                                    right: -2,
-                                    top: -2,
-                                    child: Icon(Icons.brightness_1,
-                                        size: 10, color: Colors.red),
-                                  ),
-                              ],
-                            ),
-                            title: Row(
-                              children: [
-                                const Expanded(
-                                  child: Text(
-                                    'Админ-панель',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                                if (hasAlert) ...[
-                                  const SizedBox(width: 6),
-                                  const Icon(Icons.brightness_1,
-                                      size: 8, color: Colors.red),
-                                ],
-                              ],
-                            ),
-                            subtitle: Text(
-                              hasAlert
-                                  ? 'Есть новые задачи: проверьте разделы'
-                                  : 'Управление приложением',
-                            ),
-                            trailing: const Icon(Icons.chevron_right),
-                            onTap: () {
-                              Navigator.of(context).push(
-                                MaterialPageRoute(
-                                    builder: (_) => const AdminScreen()),
-                              );
-                            },
-                          );
-                        },
-                      ),
-                      const SizedBox(height: 10),
-                    ],
-                    _ProfileActionSurface(
-                      leading: const Icon(Icons.logout, color: Colors.red),
-                      title: const Text('Выйти',
-                          style: TextStyle(color: Colors.red)),
-                      onTap: () => _confirmLogout(context),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ],
           );

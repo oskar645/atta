@@ -242,6 +242,26 @@ void main() {
     expect(find.text('Подтвердите номер телефона'), findsOneWidget);
   });
 
+  testWidgets('phone-only profile asks for email and opens security',
+      (tester) async {
+    await tester.pumpWidget(
+      _wrapProfile(
+        walletService: _ProfileWalletSuccessService(),
+        profileService: _FakeProfileService(),
+        authService: _DateAuthService(const AuthUser(
+          uid: 'phone-only',
+          phone: '79990000000',
+          phoneVerified: true,
+          displayName: 'Phone User',
+        )),
+      ),
+    );
+    await _pumpUntilFound(tester, find.text('Подтвердите электронную почту'));
+    await tester.tap(find.text('Подтвердите электронную почту'));
+    await tester.pumpAndSettle();
+    expect(find.text('Безопасность'), findsOneWidget);
+  });
+
   testWidgets('fully linked profile hides only verification prompt',
       (tester) async {
     await tester.pumpWidget(

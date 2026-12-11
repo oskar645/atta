@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   buildListingSearchSql,
+  buildListingSearchRankSql,
   buildListingSearchWhere,
   listingSearchDebugVariants,
   normalizeOemPartNumber,
@@ -73,6 +74,16 @@ test('listing search does not apply typo tolerance to OEM-like tokens', () => {
     normalizeOemPartNumber('81150-06C71'),
     normalizeOemPartNumber('81150-06C70'),
   );
+});
+
+test('listing search ranks exact part codes, titles, characteristics and descriptions before fuzzy matches', () => {
+  const sql = buildListingSearchRankSql('81150-06C70');
+  assert.match(sql.sql, /oem_part_number_normalized/);
+  assert.match(sql.sql, /regexp_replace\(upper\(coalesce/);
+  assert.ok(sql.values.includes('8115006C70'));
+  assert.ok(sql.values.includes('%8115006C70%'));
+  assert.match(sql.sql, /THEN 0[\s\S]*THEN 1[\s\S]*THEN 2[\s\S]*THEN 3[\s\S]*THEN 4[\s\S]*ELSE 5/);
+  assert.equal(buildListingSearchRankSql(null).sql, '0');
 });
 
 test('listing search keeps typo tolerance off for very short tokens and pure numbers', () => {

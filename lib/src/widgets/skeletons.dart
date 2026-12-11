@@ -240,6 +240,7 @@ class SkeletonListingGrid extends StatelessWidget {
     this.physics = const AlwaysScrollableScrollPhysics(),
     this.childAspectRatio = 0.72,
     this.shrinkWrap = false,
+    this.crossAxisCount = 2,
   });
 
   final int itemCount;
@@ -247,6 +248,7 @@ class SkeletonListingGrid extends StatelessWidget {
   final ScrollPhysics physics;
   final double childAspectRatio;
   final bool shrinkWrap;
+  final int crossAxisCount;
 
   @override
   Widget build(BuildContext context) {
@@ -255,7 +257,7 @@ class SkeletonListingGrid extends StatelessWidget {
       physics: physics,
       shrinkWrap: shrinkWrap,
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
+        crossAxisCount: crossAxisCount,
         mainAxisSpacing: 8,
         crossAxisSpacing: 8,
         childAspectRatio: childAspectRatio,

@@ -212,7 +212,10 @@ export class AccountRecoveryService {
         id: sessionId,
         userId,
         revokedAt: null,
-        createdAt: { gte: new Date(Date.now() - RECENT_AUTH_MS) },
+        OR: [
+          { user: { emailVerifiedAt: null } },
+          { createdAt: { gte: new Date(Date.now() - RECENT_AUTH_MS) } },
+        ],
       },
       select: { id: true },
     });

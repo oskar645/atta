@@ -23,11 +23,13 @@ class ListingsApi {
   }) async {
     await client.post(
       '/listings/search-attempt',
+      sendAuthIfAvailable: true,
       body: {
         'attemptId': attemptId,
         'query': query,
         'resultCount': resultCount,
         'hasRestrictiveFilters': hasRestrictiveFilters,
+        'identityContextKnown': true,
       },
     );
   }

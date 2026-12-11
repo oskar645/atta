@@ -102,12 +102,14 @@ class ListingCard extends StatelessWidget {
                                   categoryHint: 'listings',
                                   borderRadius: 0,
                                   backgroundColor: mediaPlaceholderColor,
+                                  listingLoadingPlaceholder: true,
                                 )
                               : MediaPreviewBox(
                                   imageUrl: photo,
                                   categoryHint: 'listings',
                                   borderRadius: 0,
                                   backgroundColor: mediaPlaceholderColor,
+                                  listingLoadingPlaceholder: true,
                                 ),
                         ),
                         if (isSeen)
@@ -243,6 +245,7 @@ class ListingCard extends StatelessWidget {
                           ),
                           const SizedBox(height: 2),
                           StreamBuilder<Map<String, dynamic>>(
+                            key: ValueKey('seller_rating:${listing.ownerId}'),
                             stream: listing.sellerRatingCount == null
                                 ? reviews.streamSellerRating(listing.ownerId)
                                 : null,

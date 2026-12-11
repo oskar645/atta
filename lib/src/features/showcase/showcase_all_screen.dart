@@ -1,3 +1,4 @@
+import '../home/web_marketplace_layout.dart';
 import 'dart:async';
 
 import 'package:atta/src/features/listings/listing_detail_screen.dart';
@@ -296,8 +297,9 @@ class _ShowcaseAllScreenState extends State<ShowcaseAllScreen> {
                           ),
                           padding: const EdgeInsets.all(12),
                           gridDelegate:
-                              const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 2,
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount:
+                                WebMarketplaceLayout.showcaseColumns(context),
                             crossAxisSpacing: 10,
                             mainAxisSpacing: 10,
                             childAspectRatio: 0.76,
@@ -388,6 +390,7 @@ class _ShowcaseGridCard extends StatelessWidget {
                   imageUrl: item.firstPhotoUrl ?? '',
                   categoryHint: 'listings',
                   borderRadius: 0,
+                  listingLoadingPlaceholder: true,
                   emptyLabel: 'Фото недоступно',
                   errorLabel: 'Фото недоступно',
                   placeholderLabel: 'Загрузка фото...',
@@ -500,8 +503,8 @@ class _ShowcaseGridSkeleton extends StatelessWidget {
     return GridView.builder(
       physics: const NeverScrollableScrollPhysics(),
       itemCount: 6,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: WebMarketplaceLayout.showcaseColumns(context),
         crossAxisSpacing: 10,
         mainAxisSpacing: 10,
         childAspectRatio: 0.76,

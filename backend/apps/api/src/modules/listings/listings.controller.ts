@@ -82,8 +82,12 @@ export class ListingsController {
   }
 
   @Post('search-attempt')
-  recordSearchAttempt(@Body() dto: RecordSearchAttemptDto) {
-    return this.listingsService.recordSearchAttempt(dto);
+  @UseGuards(OptionalJwtAuthGuard)
+  recordSearchAttempt(
+    @Body() dto: RecordSearchAttemptDto,
+    @CurrentUser() authUser?: AuthenticatedUser,
+  ) {
+    return this.listingsService.recordSearchAttempt(dto, authUser?.userId);
   }
 
   @UseGuards(JwtAuthGuard)

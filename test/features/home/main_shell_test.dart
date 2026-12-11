@@ -1,3 +1,4 @@
+import 'package:atta/src/widgets/atta_bottom_nav_icon.dart';
 import 'dart:async';
 
 import 'package:atta/src/features/home/main_shell.dart';
@@ -138,7 +139,7 @@ void main() {
       ),
     );
     expect(navigationTheme.data.backgroundColor, Colors.transparent);
-    expect(navigationTheme.data.height, 64);
+    expect(navigationTheme.data.height, 58);
     expect(navigationTheme.data.indicatorColor, Colors.transparent);
     expect(
       navigationTheme.data.labelTextStyle
@@ -199,6 +200,10 @@ void main() {
 
   testWidgets('selected bottom navigation icon scales without moving layout',
       (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
       MultiProvider(
         providers: [
@@ -223,54 +228,48 @@ void main() {
     );
     await tester.pump();
 
-    List<AnimatedScale> scalesFor(IconData icon) => tester
+    Finder iconsFor(AttaBottomNavGlyph glyph) => find.byWidgetPredicate(
+          (widget) => widget is AttaBottomNavIcon && widget.glyph == glyph,
+        );
+    List<AnimatedScale> scalesFor(AttaBottomNavGlyph glyph) => tester
         .widgetList<AnimatedScale>(find.byType(AnimatedScale))
         .where((scale) =>
-            scale.child is Icon && (scale.child as Icon).icon == icon)
+            scale.child is AttaBottomNavIcon &&
+            (scale.child as AttaBottomNavIcon).glyph == glyph)
         .toList();
 
-    expect(scalesFor(Icons.search), isNotEmpty);
-    final searchIcons =
-        scalesFor(Icons.search).map((scale) => scale.child as Icon).toList();
-    expect(searchIcons.every((icon) => icon.color == Colors.blue), isTrue);
+    const search = AttaBottomNavGlyph.search;
+    const favorites = AttaBottomNavGlyph.favorites;
+    expect(scalesFor(search), isNotEmpty);
     expect(
-      searchIcons.every((icon) => icon.shadows?.isNotEmpty ?? false),
-      isTrue,
-    );
-    expect(
-        scalesFor(Icons.search).every((scale) => scale.scale == 1.15), isTrue);
-    expect(
-      scalesFor(Icons.search).every(
-        (scale) =>
-            scale.duration == const Duration(milliseconds: 220) &&
-            scale.curve == Curves.easeOutCubic,
-      ),
-      isTrue,
-    );
-    expect(scalesFor(Icons.favorite_border).single.scale, 1);
-    final searchCenterBefore =
-        tester.getCenter(find.byIcon(Icons.search).first);
-    final favoriteCenterBefore =
-        tester.getCenter(find.byIcon(Icons.favorite_border));
+        scalesFor(search).every((scale) {
+          final icon = scale.child as AttaBottomNavIcon;
+          return icon.color == Colors.blue &&
+          icon.size < 24 &&
+              scale.scale == 1.15 &&
+              scale.duration == const Duration(milliseconds: 220) &&
+              scale.curve == Curves.easeOutCubic;
+        }),
+        isTrue);
+    expect(scalesFor(favorites).every((scale) => scale.scale == 1), isTrue);
+    final searchCenterBefore = tester.getCenter(iconsFor(search).first);
+    final favoriteCenterBefore = tester.getCenter(iconsFor(favorites).first);
 
     await tester.tap(find.text('Избранное'));
     await tester.pump();
 
-    expect(scalesFor(Icons.search).every((scale) => scale.scale == 1), isTrue);
+    expect(scalesFor(search).every((scale) => scale.scale == 1), isTrue);
     expect(
-      scalesFor(Icons.search)
-          .map((scale) => scale.child as Icon)
-          .every((icon) => icon.color == Colors.white),
-      isTrue,
-    );
-    expect(scalesFor(Icons.favorite).single.scale, 1.15);
+        scalesFor(search).every((scale) =>
+            (scale.child as AttaBottomNavIcon).color == Colors.white),
+        isTrue);
     expect(
-      (scalesFor(Icons.favorite).single.child as Icon).color,
-      Colors.red,
-    );
-    expect(
-        tester.getCenter(find.byIcon(Icons.search).first), searchCenterBefore);
-    expect(tester.getCenter(find.byIcon(Icons.favorite)), favoriteCenterBefore);
+        scalesFor(favorites).any((scale) =>
+            scale.scale == 1.15 &&
+            (scale.child as AttaBottomNavIcon).color == Colors.red),
+        isTrue);
+    expect(tester.getCenter(iconsFor(search).first), searchCenterBefore);
+    expect(tester.getCenter(iconsFor(favorites).first), favoriteCenterBefore);
 
     await tester.pump(const Duration(milliseconds: 220));
     expect(tester.takeException(), isNull);

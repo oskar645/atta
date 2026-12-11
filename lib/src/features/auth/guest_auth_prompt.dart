@@ -49,12 +49,29 @@ Future<bool> promptGuestAuth(BuildContext context) async {
     GuestAuthChoice.email =>
       const EmailPasswordlessScreen(returnToPreviousAfterAuth: true),
   };
-  await Navigator.of(context).push<bool>(
-    MaterialPageRoute<bool>(
-      settings: RouteSettings(name: 'guest-auth-${choice.name}'),
-      builder: (_) => screen,
-    ),
-  );
+  if (desktopWeb) {
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => Dialog(
+        clipBehavior: Clip.antiAlias,
+        insetPadding: const EdgeInsets.all(24),
+        child: SizedBox(
+          width: 460,
+          height: (MediaQuery.sizeOf(context).height - 72)
+              .clamp(280, 640)
+              .toDouble(),
+          child: screen,
+        ),
+      ),
+    );
+  } else {
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        settings: RouteSettings(name: 'guest-auth-${choice.name}'),
+        builder: (_) => screen,
+      ),
+    );
+  }
 
   if (!context.mounted) return false;
   return context.read<AuthService>().isAuthenticated;

@@ -1,9 +1,12 @@
+import 'package:atta/src/widgets/atta_bottom_nav_icon.dart';
 import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:atta/src/features/favorites/favorites_screen.dart';
+import 'package:atta/src/features/admin/admin_screen.dart';
 import 'package:atta/src/features/auth/guest_auth_prompt.dart';
 import 'package:atta/src/features/home/home_screen.dart';
+import 'package:atta/src/features/home/web_marketplace_layout.dart';
 import 'package:atta/src/features/inbox/inbox_screen.dart';
 import 'package:atta/src/features/listings/my_listings_screen.dart';
 import 'package:atta/src/features/profile/profile_screen.dart';
@@ -15,6 +18,8 @@ import 'package:atta/src/services/notifications_service.dart';
 import 'package:atta/src/services/presence_service.dart';
 import 'package:atta/src/services/web_app_promo_storage.dart';
 import 'package:atta/src/services/web_mobile_platform.dart';
+import 'package:atta/src/theme/action_button_colors.dart';
+import 'package:atta/src/widgets/add_listing_icon_button.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -105,13 +110,6 @@ class _MainShellState extends State<MainShell> {
   static const _listings = Colors.blue;
   static const _msgs = Colors.blue;
   static const _profile = Color.fromARGB(221, 2, 71, 23);
-  static const _navIconShadows = [
-    Shadow(
-      color: Color(0x66000000),
-      blurRadius: 3,
-      offset: Offset(0, 1),
-    ),
-  ];
 
   @override
   void initState() {
@@ -211,11 +209,12 @@ class _MainShellState extends State<MainShell> {
     );
   }
 
-  Widget _navIcon(IconData icon, {Color color = Colors.white}) {
-    return Icon(
-      icon,
+  Widget _navIcon(AttaBottomNavGlyph glyph, {Color color = Colors.white}) {
+    final width = MediaQuery.sizeOf(context).width;
+    return AttaBottomNavIcon(
+      glyph: glyph,
       color: color,
-      shadows: _navIconShadows,
+      size: (width / 15).clamp(20.0, 24.0).toDouble(),
     );
   }
 
@@ -245,10 +244,36 @@ class _MainShellState extends State<MainShell> {
       return;
     }
 
-    if (v == _i) return;
+    final openProfileDialog = v == 4 && WebMarketplaceLayout.isWide(context);
+    if (v == _i && !openProfileDialog) return;
     if (widget.guestMode && v != 0) {
       final authenticated = await promptGuestAuth(context);
       if (!authenticated || !mounted) return;
+    }
+    if (openProfileDialog) {
+      final profileNavigator = GlobalKey<NavigatorState>();
+      await showDialog<void>(
+        context: context,
+        builder: (context) => Dialog(
+          clipBehavior: Clip.antiAlias,
+          child: SizedBox(
+            width: 460,
+            height: (MediaQuery.sizeOf(context).height * 0.82)
+                .clamp(0, 660)
+                .toDouble(),
+            child: NavigatorPopHandler<void>(
+              onPopWithResult: (_) => profileNavigator.currentState?.pop(),
+              child: Navigator(
+                key: profileNavigator,
+                onGenerateRoute: (_) => MaterialPageRoute<void>(
+                  builder: (_) => const ProfileScreen(inDialog: true),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      return;
     }
     setState(() {
       _i = v;
@@ -303,208 +328,354 @@ class _MainShellState extends State<MainShell> {
       labelTextStyle: WidgetStateProperty.resolveWith<TextStyle?>((states) {
         final selected = states.contains(WidgetState.selected);
         return TextStyle(
-          fontSize: 10.5,
+          fontSize: (MediaQuery.sizeOf(context).width / 34)
+              .clamp(9.0, 10.5)
+              .toDouble(),
           fontWeight: FontWeight.w400,
           height: 1.2,
           color: selected ? Colors.white : Colors.white.withValues(alpha: 0.82),
         );
       }),
-      height: 64,
+      height: 58,
       indicatorColor: Colors.transparent,
     );
 
-    return Scaffold(
-      extendBody: true,
-      body: IndexedStack(
-        index: _i,
-        children: List<Widget>.generate(5, (index) {
-          if (!_visitedTabs.contains(index)) {
-            return const SizedBox.shrink();
-          }
-          return _buildPage(index);
-        }),
-      ),
-      bottomNavigationBar: StreamBuilder<int>(
-        stream: widget.guestMode
-            ? const Stream<int>.empty()
-            : chat.streamUnreadTotal(uid),
-        initialData: widget.guestMode ? null : chat.peekUnreadTotal(uid),
-        builder: (context, chatSnap) {
-          final unreadChats = chatSnap.data;
+    final wideWeb = WebMarketplaceLayout.isWide(context);
+    final compactWeb = wideWeb && MediaQuery.sizeOf(context).width < 1000;
+    final navigation = StreamBuilder<int>(
+      stream: widget.guestMode
+          ? const Stream<int>.empty()
+          : chat.streamUnreadTotal(uid),
+      initialData: widget.guestMode ? null : chat.peekUnreadTotal(uid),
+      builder: (context, chatSnap) {
+        final unreadChats = chatSnap.data;
 
-          Widget msgIcon(Widget icon) {
-            if (unreadChats == null || unreadChats <= 0) return icon;
-            return Badge(
-              label: Text(unreadChats > 99 ? '99+' : '$unreadChats'),
-              child: icon,
-            );
-          }
+        Widget msgIcon(Widget icon) {
+          if (unreadChats == null || unreadChats <= 0) return icon;
+          return Badge(
+            label: Text(unreadChats > 99 ? '99+' : '$unreadChats'),
+            child: icon,
+          );
+        }
 
-          return StreamBuilder<int>(
-            stream: widget.guestMode
-                ? const Stream<int>.empty()
-                : notifications.streamUnreadSavedSearchCount(uid),
-            builder: (context, savedSnap) {
-              final hasSavedSearchAlerts = (savedSnap.data ?? 0) > 0;
+        return StreamBuilder<int>(
+          stream: widget.guestMode
+              ? const Stream<int>.empty()
+              : notifications.streamUnreadFavoritesCount(uid),
+          initialData: widget.guestMode
+              ? 0
+              : notifications.peekUnreadFavoritesCount(uid),
+          builder: (context, savedSnap) {
+            final hasSavedSearchAlerts = (savedSnap.data ?? 0) > 0;
 
-              return StreamBuilder<bool>(
-                stream: admin.streamIsAdmin(uid),
-                builder: (context, adminSnap) {
-                  final isAdmin = adminSnap.data == true;
+            return StreamBuilder<bool>(
+              stream: admin.streamIsAdmin(uid),
+              builder: (context, adminSnap) {
+                final isAdmin = adminSnap.data == true;
 
-                  return StreamBuilder<bool>(
-                    stream: isAdmin
-                        ? admin.streamNeedsAttention()
-                        : const Stream<bool>.empty(),
-                    initialData: false,
-                    builder: (context, attentionSnap) {
-                      final hasAdminAlert =
-                          isAdmin && (attentionSnap.data == true);
+                return StreamBuilder<bool>(
+                  stream: isAdmin
+                      ? admin.streamNeedsAttention()
+                      : const Stream<bool>.empty(),
+                  initialData: false,
+                  builder: (context, attentionSnap) {
+                    final hasAdminAlert =
+                        isAdmin && (attentionSnap.data == true);
 
-                      return SafeArea(
-                        key: const Key(
-                          'main_shell_bottom_navigation_safe_area',
-                        ),
-                        top: false,
-                        minimum: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                        child: ClipRRect(
-                          key: const Key(
-                            'main_shell_bottom_navigation_surface',
-                          ),
-                          borderRadius: navigationBorderRadius,
-                          child: RepaintBoundary(
-                            key: const Key(
-                              'main_shell_bottom_navigation_static_glass',
+                    if (wideWeb) {
+                      final labels = [
+                        'Главная',
+                        'Избранное',
+                        'Мои объявления',
+                        'Сообщения',
+                        'Профиль',
+                      ];
+                      final icons = [
+                        const Icon(Icons.home_outlined),
+                        _dotIcon(const Icon(Icons.favorite_border),
+                            hasSavedSearchAlerts),
+                        const Icon(Icons.list_alt),
+                        msgIcon(const Icon(Icons.chat_bubble_outline)),
+                        _dotIcon(
+                            const Icon(Icons.person_outline), hasAdminAlert),
+                      ];
+                      return Material(
+                        color:
+                            theme.colorScheme.surface.withValues(alpha: 0.90),
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              maxWidth: WebMarketplaceLayout.maxContentWidth,
                             ),
-                            child: _GlassBackdrop(
-                              shader: _glassShader,
-                              child: DecoratedBox(
-                                key: const Key(
-                                  'main_shell_bottom_navigation_glass',
-                                ),
-                                decoration: BoxDecoration(
-                                  color: navigationGlassColor,
-                                  borderRadius: navigationBorderRadius,
-                                  border: Border.all(
-                                    color: navigationGlassEdgeColor,
-                                    width: 0.8,
+                            child: Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: compactWeb ? 8 : 20,
+                              ),
+                              child: Row(
+                                children: [
+                                  InkWell(
+                                    onTap: () => _onDestinationSelected(0),
+                                    child: Image.asset(
+                                      'assets/branding/atta_logo.png',
+                                      width: compactWeb ? 56 : 82,
+                                      height: 34,
+                                      semanticLabel: 'ATTA',
+                                    ),
                                   ),
-                                ),
-                                child: NavigationBarTheme(
-                                  data: navTheme,
-                                  child: NavigationBar(
-                                    selectedIndex: _i,
-                                    onDestinationSelected:
-                                        _onDestinationSelected,
-                                    destinations: [
-                                      NavigationDestination(
-                                        icon: _animatedNavIcon(
-                                          index: 0,
-                                          icon: _navIcon(Icons.search),
+                                  const Spacer(),
+                                  for (var index = 0;
+                                      index < labels.length;
+                                      index++)
+                                    if (compactWeb)
+                                      IconButton(
+                                        tooltip: labels[index],
+                                        isSelected: _i == index,
+                                        onPressed: () =>
+                                            _onDestinationSelected(index),
+                                        icon: icons[index],
+                                      )
+                                    else
+                                      TextButton.icon(
+                                        onPressed: () =>
+                                            _onDestinationSelected(index),
+                                        icon: icons[index],
+                                        label: Text(labels[index]),
+                                        style: TextButton.styleFrom(
+                                          foregroundColor: _i == index
+                                              ? theme.colorScheme.primary
+                                              : theme.colorScheme.onSurface,
                                         ),
-                                        selectedIcon: _animatedNavIcon(
-                                          index: 0,
-                                          icon: _navIcon(
-                                            Icons.search,
-                                            color: _search,
-                                          ),
-                                        ),
-                                        label: 'Поиск',
                                       ),
-                                      NavigationDestination(
-                                        icon: _dotIcon(
-                                          _animatedNavIcon(
-                                            index: 1,
-                                            icon: _navIcon(
-                                              Icons.favorite_border,
-                                            ),
-                                          ),
-                                          hasSavedSearchAlerts,
-                                        ),
-                                        selectedIcon: _dotIcon(
-                                          _animatedNavIcon(
-                                            index: 1,
-                                            icon: _navIcon(
-                                              Icons.favorite,
-                                              color: _fav,
-                                            ),
-                                          ),
-                                          hasSavedSearchAlerts,
-                                        ),
-                                        label: 'Избранное',
+                                  const SizedBox(width: 12),
+                                  if (isAdmin &&
+                                      auth.currentUser?.isAdmin == true)
+                                    IconButton(
+                                      tooltip: 'Админ-панель',
+                                      icon: _dotIcon(
+                                        const Icon(Icons
+                                            .admin_panel_settings_outlined),
+                                        hasAdminAlert,
                                       ),
-                                      NavigationDestination(
-                                        icon: _animatedNavIcon(
-                                          index: 2,
-                                          icon: _navIcon(Icons.list_alt),
+                                      onPressed: () =>
+                                          Navigator.of(context).push(
+                                        MaterialPageRoute<void>(
+                                          builder: (_) => const AdminScreen(),
                                         ),
-                                        selectedIcon: _animatedNavIcon(
-                                          index: 2,
-                                          icon: _navIcon(
-                                            Icons.list_alt,
-                                            color: _listings,
-                                          ),
-                                        ),
-                                        label: 'Объявления',
                                       ),
-                                      NavigationDestination(
-                                        icon: msgIcon(
-                                          _animatedNavIcon(
-                                            index: 3,
-                                            icon: _navIcon(
-                                              Icons.chat_bubble_outline,
-                                            ),
-                                          ),
+                                    ),
+                                  if (compactWeb)
+                                    IconButton.filled(
+                                      tooltip: 'Подать объявление',
+                                      onPressed: () => AddListingIconButton
+                                          .openCreateListingFlow(context),
+                                      icon: const Icon(Icons.add),
+                                    )
+                                  else
+                                    FilledButton.icon(
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor:
+                                            AttaActionButtonColors.background(
+                                                context),
+                                        foregroundColor:
+                                            AttaActionButtonColors.foreground(
+                                                context),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(10),
                                         ),
-                                        selectedIcon: msgIcon(
-                                          _animatedNavIcon(
-                                            index: 3,
-                                            icon: _navIcon(
-                                              Icons.chat_bubble_outline,
-                                              color: _msgs,
-                                            ),
-                                          ),
-                                        ),
-                                        label: 'Сообщения',
                                       ),
-                                      NavigationDestination(
-                                        icon: _dotIcon(
-                                          _animatedNavIcon(
-                                            index: 4,
-                                            icon: _navIcon(
-                                              Icons.person_outline,
-                                            ),
-                                          ),
-                                          hasAdminAlert,
-                                        ),
-                                        selectedIcon: _dotIcon(
-                                          _animatedNavIcon(
-                                            index: 4,
-                                            icon: _navIcon(
-                                              Icons.person,
-                                              color: _profile,
-                                            ),
-                                          ),
-                                          hasAdminAlert,
-                                        ),
-                                        label: 'Профиль',
-                                      ),
-                                    ],
-                                  ),
-                                ),
+                                      onPressed: () => AddListingIconButton
+                                          .openCreateListingFlow(context),
+                                      icon: const Icon(Icons.add),
+                                      label: const Text('Подать объявление'),
+                                    ),
+                                ],
                               ),
                             ),
                           ),
                         ),
                       );
-                    },
-                  );
-                },
-              );
-            },
-          );
-        },
+                    }
+
+                    return SafeArea(
+                      key: const Key(
+                        'main_shell_bottom_navigation_safe_area',
+                      ),
+                      top: false,
+                      minimum: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                      child: ClipRRect(
+                        key: const Key(
+                          'main_shell_bottom_navigation_surface',
+                        ),
+                        borderRadius: navigationBorderRadius,
+                        child: RepaintBoundary(
+                          key: const Key(
+                            'main_shell_bottom_navigation_static_glass',
+                          ),
+                          child: _GlassBackdrop(
+                            shader: _glassShader,
+                            child: DecoratedBox(
+                              key: const Key(
+                                'main_shell_bottom_navigation_glass',
+                              ),
+                              decoration: BoxDecoration(
+                                color: navigationGlassColor,
+                                borderRadius: navigationBorderRadius,
+                                border: Border.all(
+                                  color: navigationGlassEdgeColor,
+                                  width: 0.8,
+                                ),
+                              ),
+                              child: NavigationBarTheme(
+                                data: navTheme,
+                                child: NavigationBar(
+                                  selectedIndex: _i,
+                                  onDestinationSelected: _onDestinationSelected,
+                                  destinations: [
+                                    NavigationDestination(
+                                      icon: _animatedNavIcon(
+                                        index: 0,
+                                        icon:
+                                            _navIcon(AttaBottomNavGlyph.search),
+                                      ),
+                                      selectedIcon: _animatedNavIcon(
+                                        index: 0,
+                                        icon: _navIcon(
+                                          AttaBottomNavGlyph.search,
+                                          color: _search,
+                                        ),
+                                      ),
+                                      label: 'Поиск',
+                                    ),
+                                    NavigationDestination(
+                                      icon: _dotIcon(
+                                        _animatedNavIcon(
+                                          index: 1,
+                                          icon: _navIcon(
+                                            AttaBottomNavGlyph.favorites,
+                                          ),
+                                        ),
+                                        hasSavedSearchAlerts,
+                                      ),
+                                      selectedIcon: _dotIcon(
+                                        _animatedNavIcon(
+                                          index: 1,
+                                          icon: _navIcon(
+                                            AttaBottomNavGlyph.favorites,
+                                            color: _fav,
+                                          ),
+                                        ),
+                                        hasSavedSearchAlerts,
+                                      ),
+                                      label: 'Избранное',
+                                    ),
+                                    NavigationDestination(
+                                      icon: _animatedNavIcon(
+                                        index: 2,
+                                        icon: _navIcon(
+                                            AttaBottomNavGlyph.listings),
+                                      ),
+                                      selectedIcon: _animatedNavIcon(
+                                        index: 2,
+                                        icon: _navIcon(
+                                          AttaBottomNavGlyph.listings,
+                                          color: _listings,
+                                        ),
+                                      ),
+                                      label: 'Объявления',
+                                    ),
+                                    NavigationDestination(
+                                      icon: msgIcon(
+                                        _animatedNavIcon(
+                                          index: 3,
+                                          icon: _navIcon(
+                                            AttaBottomNavGlyph.messages,
+                                          ),
+                                        ),
+                                      ),
+                                      selectedIcon: msgIcon(
+                                        _animatedNavIcon(
+                                          index: 3,
+                                          icon: _navIcon(
+                                            AttaBottomNavGlyph.messages,
+                                            color: _msgs,
+                                          ),
+                                        ),
+                                      ),
+                                      label: 'Сообщения',
+                                    ),
+                                    NavigationDestination(
+                                      icon: _dotIcon(
+                                        _animatedNavIcon(
+                                          index: 4,
+                                          icon: _navIcon(
+                                            AttaBottomNavGlyph.profile,
+                                          ),
+                                        ),
+                                        hasAdminAlert,
+                                      ),
+                                      selectedIcon: _dotIcon(
+                                        _animatedNavIcon(
+                                          index: 4,
+                                          icon: _navIcon(
+                                            AttaBottomNavGlyph.profile,
+                                            color: _profile,
+                                          ),
+                                        ),
+                                        hasAdminAlert,
+                                      ),
+                                      label: 'Профиль',
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+    return Scaffold(
+      extendBody: !wideWeb,
+      appBar: wideWeb
+          ? PreferredSize(
+              preferredSize: Size.fromHeight(compactWeb ? 48 : 60),
+              child: SafeArea(
+                bottom: false,
+                child: SizedBox(
+                  height: compactWeb ? 48 : 60,
+                  child: navigation,
+                ),
+              ),
+            )
+          : null,
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: wideWeb
+                ? WebMarketplaceLayout.maxContentWidth
+                : double.infinity,
+          ),
+          child: IndexedStack(
+            index: _i,
+            children: List<Widget>.generate(5, (index) {
+              if (!_visitedTabs.contains(index)) {
+                return const SizedBox.shrink();
+              }
+              return _buildPage(index);
+            }),
+          ),
+        ),
       ),
+      bottomNavigationBar: wideWeb ? null : navigation,
     );
   }
 }

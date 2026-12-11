@@ -214,21 +214,23 @@ export class AdminService {
         }
       } catch { /* Invalid cursors simply start from the first page. */ }
     }
-    type Row = { query: string; normalized_query: string; count: bigint; last_searched_at: Date };
+    type Row = { query: string; normalized_query: string; count: bigint; last_searched_at: Date; user_id: string | null; identity_recorded: boolean };
     const rows = await this.prisma.$queryRaw<Row[]>(Prisma.sql`
       WITH grouped AS (
         SELECT
           "normalized_query",
           (array_agg("query" ORDER BY "created_at" DESC, "id" DESC))[1] AS "query",
           count(*)::bigint AS "count",
-          max("created_at") AS "last_searched_at"
+          max("created_at") AS "last_searched_at",
+          (array_agg("user_id" ORDER BY "created_at" DESC, "id" DESC))[1] AS "user_id",
+          (array_agg("identity_recorded" ORDER BY "created_at" DESC, "id" DESC))[1] AS "identity_recorded"
         FROM "zero_result_searches"
         WHERE 1 = 1
           ${from ? Prisma.sql`AND "created_at" >= ${from}` : Prisma.empty}
           ${contains ? Prisma.sql`AND "normalized_query" ILIKE ${`%${contains}%`}` : Prisma.empty}
         GROUP BY "normalized_query"
       )
-      SELECT "query", "normalized_query", "count", "last_searched_at"
+      SELECT "query", "normalized_query", "count", "last_searched_at", "user_id", "identity_recorded"
       FROM grouped
       WHERE 1 = 1
         ${cursor ? Prisma.sql`AND (
@@ -247,6 +249,8 @@ export class AdminService {
         query: row.query,
         normalized_query: row.normalized_query,
         count: Number(row.count),
+        user_id: Number(row.count) === 1 ? row.user_id : null,
+        identity_recorded: Number(row.count) === 1 ? row.identity_recorded : null,
         last_searched_at: row.last_searched_at.toISOString(),
       })),
       has_more: hasMore,
@@ -272,21 +276,23 @@ export class AdminService {
         }
       } catch { /* Invalid cursors start at the first page. */ }
     }
-    type Row = { query: string; normalized_query: string; count: bigint; last_searched_at: Date; with_results: bigint };
+    type Row = { query: string; normalized_query: string; count: bigint; last_searched_at: Date; with_results: bigint; user_id: string | null; identity_recorded: boolean };
     const rows = await this.prisma.$queryRaw<Row[]>(Prisma.sql`
       WITH grouped AS (
         SELECT "normalized_query",
           (array_agg("query" ORDER BY "created_at" DESC, "id" DESC))[1] AS "query",
           count(*)::bigint AS "count",
           count(*) FILTER (WHERE "result_count" > 0)::bigint AS "with_results",
-          max("created_at") AS "last_searched_at"
+          max("created_at") AS "last_searched_at",
+          (array_agg("user_id" ORDER BY "created_at" DESC, "id" DESC))[1] AS "user_id",
+          (array_agg("identity_recorded" ORDER BY "created_at" DESC, "id" DESC))[1] AS "identity_recorded"
         FROM "search_attempts"
         WHERE 1 = 1
           ${from ? Prisma.sql`AND "created_at" >= ${from}` : Prisma.empty}
           ${contains ? Prisma.sql`AND "normalized_query" ILIKE ${`%${contains}%`}` : Prisma.empty}
         GROUP BY "normalized_query"
       )
-      SELECT "query", "normalized_query", "count", "with_results", "last_searched_at"
+      SELECT "query", "normalized_query", "count", "with_results", "last_searched_at", "user_id", "identity_recorded"
       FROM grouped
       WHERE 1 = 1
         ${cursor ? Prisma.sql`AND (
@@ -306,6 +312,8 @@ export class AdminService {
         normalized_query: row.normalized_query,
         count: Number(row.count),
         with_results: Number(row.with_results),
+        user_id: Number(row.count) === 1 ? row.user_id : null,
+        identity_recorded: Number(row.count) === 1 ? row.identity_recorded : null,
         last_searched_at: row.last_searched_at.toISOString(),
       })),
       has_more: hasMore,
@@ -314,6 +322,60 @@ export class AdminService {
         lastSearchedAt: last.last_searched_at.toISOString(),
         normalizedQuery: last.normalized_query,
       })).toString('base64url') : null,
+    };
+  }
+
+  async getSearchOccurrences(
+    query: AdminAnalyticsPeriodDto,
+    normalizedQuery: string,
+    allSearches: boolean,
+  ) {
+    const normalized = normalizedQuery?.normalize('NFKC').trim() ?? '';
+    if (!normalized || normalized.length > 240) {
+      throw new BadRequestException('Search query is required');
+    }
+    const from = this.analyticsStart(query.period);
+    const limit = this.pageLimit(query.limit, 30);
+    const decoded = this.decodeAdminCursor(query.cursor);
+    const cursorDate = decoded?.createdAt ? new Date(decoded.createdAt) : null;
+    const after = cursorDate && !Number.isNaN(cursorDate.getTime()) && decoded?.id
+      ? Prisma.sql`AND ("created_at" < ${cursorDate} OR ("created_at" = ${cursorDate} AND "id" < ${decoded.id}::uuid))`
+      : Prisma.empty;
+    type Row = {
+      id: string;
+      user_id: string | null;
+      identity_recorded: boolean;
+      query: string;
+      created_at: Date;
+      result_count: number;
+    };
+    const table = Prisma.raw(allSearches ? '"search_attempts"' : '"zero_result_searches"');
+    const resultCount = allSearches ? Prisma.sql`"result_count"` : Prisma.sql`0 AS "result_count"`;
+    const rows = await this.prisma.$queryRaw<Row[]>(Prisma.sql`
+      SELECT "id", "user_id", "identity_recorded", "query", "created_at", ${resultCount}
+      FROM ${table}
+      WHERE "normalized_query" = ${normalized}
+        ${from ? Prisma.sql`AND "created_at" >= ${from}` : Prisma.empty}
+        ${after}
+      ORDER BY "created_at" DESC, "id" DESC
+      LIMIT ${limit + 1}
+    `);
+    const page = rows.slice(0, limit);
+    const last = rows.length > limit ? page.at(-1) : null;
+    return {
+      items: page.map((row) => ({
+        id: row.id,
+        user_id: row.user_id,
+        identity_recorded: row.identity_recorded,
+        query: row.query,
+        searched_at: row.created_at.toISOString(),
+        result_count: Number(row.result_count),
+      })),
+      has_more: rows.length > limit,
+      next_cursor: last ? this.encodeAdminCursor({
+        createdAt: last.created_at.toISOString(),
+        id: last.id,
+      }) : null,
     };
   }
 
@@ -1783,15 +1845,15 @@ export class AdminService {
 
   private moderationReadyPageIds(cursor: string | undefined, take: number) {
     const decoded = this.decodeAdminCursor(cursor);
-    const date = decoded?.createdAt ? new Date(decoded.createdAt) : null;
-    // Prisma stores created_at as UTC timestamp without time zone.
+    const date = decoded?.updatedAt ? new Date(decoded.updatedAt) : null;
+    // Prisma stores updated_at as UTC timestamp without time zone.
     const after = date && !Number.isNaN(date.getTime()) && decoded?.id
-      ? Prisma.sql`AND (l.created_at < ${date.toISOString()}::timestamp OR (l.created_at = ${date.toISOString()}::timestamp AND l.id < ${decoded.id}::uuid))`
+      ? Prisma.sql`AND (l.updated_at < ${date.toISOString()}::timestamp OR (l.updated_at = ${date.toISOString()}::timestamp AND l.id < ${decoded.id}::uuid))`
       : Prisma.empty;
     return this.prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
       SELECT l.id FROM listings l
       WHERE ${listingModerationReadySql()} ${after}
-      ORDER BY l.created_at DESC, l.id DESC LIMIT ${take}
+      ORDER BY l.updated_at DESC, l.id DESC LIMIT ${take}
     `);
   }
 
@@ -1809,6 +1871,7 @@ export class AdminService {
     const period = typeof query === 'string' ? 'all' : query.period ?? 'all';
     const search = typeof query === 'string' ? '' : query.search?.trim() ?? '';
     const normalizedStatus = (status ?? '').trim().toLowerCase();
+    const isRecent = normalizedStatus === 'recent';
     const isPending =
       normalizedStatus === 'pending' || normalizedStatus.length === 0;
     const pendingModeration = await this.countModerationReady();
@@ -1835,13 +1898,13 @@ export class AdminService {
           ...(normalizedStatus === 'deleted' ? { deletedAt: { not: null } } : { deletedAt: null }),
           ...periodWhere,
           ...searchWhere,
-          ...(normalizedStatus === 'all'
+          ...(normalizedStatus === 'all' || isRecent
             ? {}
             : { status: listingStatusFromInput(normalizedStatus) }),
         };
     const where: Prisma.ListingWhereInput = {
       ...baseWhere,
-      ...(!isPending ? this.dateIdCursorWhere('createdAt', cursor) : {}),
+      ...(!isPending ? this.dateIdCursorWhere(isRecent ? 'updatedAt' : 'createdAt', cursor) : {}),
     };
     const countWhere: Prisma.ListingWhereInput = isPending
       ? {
@@ -1876,7 +1939,7 @@ export class AdminService {
             take: 1,
           },
         },
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        orderBy: [{ [isPending || isRecent ? 'updatedAt' : 'createdAt']: 'desc' }, { id: 'desc' }],
         take: limit + 1,
       }),
       isPending && period === 'all' && search.length === 0
@@ -1884,7 +1947,8 @@ export class AdminService {
         : this.prisma.listing.count({ where: countWhere }),
     ]);
     const page = this.pageInfo(items, limit, (listing) => ({
-      createdAt: listing.createdAt.toISOString(),
+      [isPending || isRecent ? 'updatedAt' : 'createdAt']:
+        (isPending || isRecent ? listing.updatedAt : listing.createdAt).toISOString(),
       id: listing.id,
     }));
 
@@ -1904,6 +1968,7 @@ export class AdminService {
         'sold',
         'deleted',
         'archived',
+        'recent',
       ],
     };
   }
@@ -2612,6 +2677,63 @@ export class AdminService {
       tickets: snapshot.ticketsCount.toString(),
       amountRub: Number(snapshot.amountRub.toString()),
       createdAt: snapshot.createdAt.toISOString(),
+    };
+  }
+
+  async listRaffleRegistrations(query: {
+    from?: string; to?: string; asOf?: string; start?: string; limit?: string;
+  }) {
+    const date = (value?: string) => {
+      if (value == null) return undefined;
+      const parsed = new Date(value);
+      if (!Number.isFinite(parsed.getTime())) {
+        throw new BadRequestException('Некорректная дата');
+      }
+      return parsed;
+    };
+    const from = date(query.from);
+    const to = date(query.to);
+    const now = new Date();
+    const requestedAsOf = date(query.asOf);
+    const asOf = requestedAsOf && requestedAsOf < now ? requestedAsOf : now;
+    if (from && to && from > to) {
+      throw new BadRequestException('Начало периода должно быть раньше окончания');
+    }
+    const start = Number(query.start ?? '1');
+    const limit = Number(query.limit ?? '50');
+    if (!Number.isInteger(start) || start < 1 || start > 2147483647 ||
+        !Number.isInteger(limit) || limit < 1 || limit > 1000) {
+      throw new BadRequestException('Некорректный номер участника или размер страницы');
+    }
+
+    const where: Prisma.UserWhereInput = {
+      OR: [{ deletedAt: null }, { deletedAt: { gt: asOf } }],
+      createdAt: { gte: from, lte: to && to < asOf ? to : asOf },
+    };
+    const [total, users] = await this.prisma.$transaction([
+      this.prisma.user.count({ where }),
+      this.prisma.user.findMany({
+        where,
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        skip: start - 1,
+        take: limit,
+        select: {
+          name: true, displayName: true, email: true, phone: true,
+          createdAt: true, deletedAt: true,
+        },
+      }),
+    ], { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+
+    return {
+      total, asOf: asOf.toISOString(),
+      items: users.map((user, index) => ({
+        number: start + index,
+        name: user.deletedAt ? 'Аккаунт удалён' : user.displayName.trim() || user.name.trim(),
+        email: user.deletedAt || user.email?.toLowerCase().endsWith('@phone.atta.local')
+          ? null : user.email,
+        phone: user.deletedAt ? null : user.phone,
+        createdAt: user.createdAt.toISOString(),
+      })),
     };
   }
 

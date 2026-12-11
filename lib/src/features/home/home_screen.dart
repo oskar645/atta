@@ -19,6 +19,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:atta/src/constants/categories.dart';
 import 'package:atta/src/data/auto_catalog.dart';
 import 'package:atta/src/features/listings/listing_detail_screen.dart';
+import 'package:atta/src/features/home/home_search_suggestions_screen.dart';
 import 'package:atta/src/features/listings/real_estate_map_screen.dart';
 import 'package:atta/src/features/listings/vip_showcase_screen.dart';
 import 'package:atta/src/features/notifications/notifications_screen.dart';
@@ -35,7 +36,9 @@ import 'package:atta/src/services/listing_history_service.dart';
 import 'package:atta/src/services/listings_service.dart';
 import 'package:atta/src/services/notifications_service.dart';
 import 'package:atta/src/services/network_recovery_service.dart';
+import 'web_marketplace_layout.dart';
 import 'package:atta/src/services/reviews_service.dart';
+import 'package:atta/src/services/recent_searches_service.dart';
 import 'package:atta/src/services/saved_search_service.dart';
 import 'package:atta/src/services/search_attempt_analytics.dart';
 import 'package:atta/src/services/showcase_service.dart';
@@ -49,6 +52,7 @@ import 'package:atta/src/widgets/listing_card.dart';
 import 'package:atta/src/widgets/listing_price_row.dart';
 import 'package:atta/src/widgets/listing_promotion_badges.dart';
 import 'package:atta/src/widgets/media_preview_box.dart';
+import 'package:atta/src/widgets/web_search_hint.dart';
 import 'package:atta/src/widgets/add_listing_icon_button.dart';
 import 'package:atta/src/widgets/atta_cool_surface.dart';
 import 'package:atta/src/widgets/cold_start_vpn_banner.dart';
@@ -434,9 +438,11 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
       _autoCleared = saved.autoCleared;
       _onlyUncrashed = saved.onlyUncrashed;
       _onlyWithPhoto = saved.onlyWithPhoto;
-      _search = saved.search;
-      _searchCtrl.text = saved.search;
+      // The main feed is independent from the dedicated search results route.
+      _search = '';
+      _searchCtrl.clear();
     });
+    await _persistFilters();
     await _reloadFeed(reset: true);
   }
 
@@ -663,7 +669,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
     return result;
   }
 
-  void _selectCategory(String c) {
+  void _selectCategory(String c, {String subcategory = 'Все'}) {
     if (c == 'Все') {
       if (_category == 'Все' && _subcategory == 'Все') return;
       setState(() {
@@ -679,6 +685,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
       MaterialPageRoute(
         builder: (_) => CategoryFeedScreen(
           category: c,
+          initialSubcategory: subcategory,
           initialPriceFrom: _priceFrom,
           initialPriceTo: _priceTo,
           initialLocation: _location,
@@ -849,6 +856,47 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
     );
   }
 
+  Future<void> _openSearchSuggestions() async {
+    final recentSearches =
+        RecentSearchesService(context.read<AuthService>().currentUser?.uid);
+    final choice = await Navigator.of(context).push<HomeSearchChoice>(
+      MaterialPageRoute(
+        builder: (_) => HomeSearchSuggestionsScreen(
+          listings: context.read<ListingsService>(),
+          recentSearches: recentSearches,
+          initialQuery: _searchCtrl.text,
+        ),
+      ),
+    );
+    if (!mounted || choice == null) return;
+    await _runHomeSearch(choice);
+  }
+
+  Future<void> _runHomeSearch(HomeSearchChoice choice) async {
+    final recentSearches =
+        RecentSearchesService(context.read<AuthService>().currentUser?.uid);
+    await recentSearches.record(choice.query, choice.category);
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => _FilteredListingsScreen(
+          search: choice.query,
+          filters: _HomeFilters.forSearch(choice.category),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openDesktopCategories() async {
+    final choice = await showDialog<(String, String)>(
+      context: context,
+      builder: (_) => const _DesktopCategoryBrowser(),
+    );
+    if (mounted && choice != null) {
+      _selectCategory(choice.$1, subcategory: choice.$2);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final favs = context.read<FavoritesService>();
@@ -863,6 +911,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
     final appBarSurface =
         isLight ? Colors.white : Theme.of(context).colorScheme.surface;
     final headerSurface = _hasTopBanner ? Colors.white : appBarSurface;
+    final wideWeb = WebMarketplaceLayout.isWide(context);
 
     // Search hint in Avito-like format: "Поиск в <локация>".
     final hint =
@@ -871,6 +920,9 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
     return Scaffold(
       backgroundColor: homeSurface,
       appBar: AppBar(
+        toolbarHeight: kIsWeb && _hasTopBanner
+            ? (AppBarTheme.of(context).toolbarHeight ?? kToolbarHeight) * 1.10
+            : null,
         centerTitle: false,
         backgroundColor: appBarSurface,
         surfaceTintColor: Colors.transparent,
@@ -890,7 +942,8 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
         titleSpacing: 12,
         title: Row(
           children: [
-            const AbsorbPointer(child: _HomeBrandTitle()),
+            if (!_hasTopBanner && !WebMarketplaceLayout.isWide(context))
+              const AbsorbPointer(child: _HomeBrandTitle()),
             if (kIsWeb &&
                 widget.showWebInstallAction &&
                 _showWebInstallAction) ...[
@@ -974,160 +1027,207 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
               );
             },
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: headerSurface,
-                shape: BoxShape.circle,
+          if (!WebMarketplaceLayout.isWide(context))
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: headerSurface,
+                  shape: BoxShape.circle,
+                ),
+                child: const AddListingIconButton(),
               ),
-              child: const AddListingIconButton(),
             ),
-          ),
         ],
       ),
       body: Stack(
         children: [
-          Column(
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Container(
-                color: homeSurface,
+              Expanded(
+                key: const ValueKey('home_main_column'),
                 child: Column(
                   children: [
-                    _CategoryRow(
-                        selected: _category, onSelect: _selectCategory),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-                      child: StandardSearchSurface(
-                        borderRadius: 16,
-                        boxShadows: attaCoolSoftCardShadows(context),
-                        surfaceColor: homeElementSurface,
-                        borderSide: attaPlainOutline(context),
-                        child: TextField(
-                          key: const ValueKey('home_search_field'),
-                          controller: _searchCtrl,
-                          textCapitalization: TextCapitalization.sentences,
-                          style: isLight
-                              ? null
-                              : const TextStyle(color: _homeDarkPrimaryText),
-                          textAlignVertical: TextAlignVertical.center,
-                          onTapOutside: (_) => FocusScope.of(context).unfocus(),
-                          decoration: InputDecoration(
-                            filled: true,
-                            fillColor: homeElementSurface,
-                            prefixIcon: Icon(
-                              Icons.search,
-                              color: isLight ? null : _homeDarkSecondaryText,
-                            ),
-                            prefixIconConstraints: const BoxConstraints(
-                              minWidth: 44,
-                              minHeight: 44,
-                            ),
-                            suffixIcon: IconButton(
-                              tooltip: 'Фильтры',
-                              onPressed: _openFilters,
-                              constraints: const BoxConstraints.tightFor(
-                                width: 44,
-                                height: 44,
+                    Container(
+                      color: homeSurface,
+                      child: Column(
+                        children: [
+                          if (!wideWeb)
+                            _CategoryRow(
+                                selected: _category, onSelect: _selectCategory),
+                          if (wideWeb)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+                              child: Row(
+                                children: [
+                                  OutlinedButton.icon(
+                                    onPressed: _openDesktopCategories,
+                                    icon: const Icon(Icons.grid_view_rounded),
+                                    label: const Text('Все категории'),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: HomeSearchSuggestionsScreen(
+                                      listings: context.read<ListingsService>(),
+                                      recentSearches:
+                                          RecentSearchesService(user?.uid),
+                                      onDesktopChoice: _runHomeSearch,
+                                      onDesktopFilters: _openFilters,
+                                    ),
+                                  ),
+                                ],
                               ),
-                              padding: EdgeInsets.zero,
-                              icon: Icon(
-                                Icons.tune,
-                                color: isLight ? null : _homeDarkSecondaryText,
+                            )
+                          else
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+                              child: StandardSearchSurface(
+                                borderRadius: 16,
+                                boxShadows: attaCoolSoftCardShadows(context),
+                                surfaceColor: homeElementSurface,
+                                borderSide: attaPlainOutline(context),
+                                child: TextField(
+                                  key: const ValueKey('home_search_field'),
+                                  controller: _searchCtrl,
+                                  readOnly: true,
+                                  onTap: _openSearchSuggestions,
+                                  textCapitalization:
+                                      TextCapitalization.sentences,
+                                  style: isLight
+                                      ? null
+                                      : const TextStyle(
+                                          color: _homeDarkPrimaryText),
+                                  textAlignVertical: TextAlignVertical.center,
+                                  onTapOutside: (_) =>
+                                      FocusScope.of(context).unfocus(),
+                                  decoration: InputDecoration(
+                                    filled: true,
+                                    fillColor: homeElementSurface,
+                                    prefixIcon: Icon(
+                                      Icons.search,
+                                      color: isLight
+                                          ? null
+                                          : _homeDarkSecondaryText,
+                                    ),
+                                    prefixIconConstraints: const BoxConstraints(
+                                      minWidth: 44,
+                                      minHeight: 44,
+                                    ),
+                                    suffixIcon: IconButton(
+                                      tooltip: 'Фильтры',
+                                      onPressed: _openFilters,
+                                      constraints:
+                                          const BoxConstraints.tightFor(
+                                        width: 44,
+                                        height: 44,
+                                      ),
+                                      padding: EdgeInsets.zero,
+                                      icon: Icon(
+                                        Icons.tune,
+                                        color: isLight
+                                            ? null
+                                            : _homeDarkSecondaryText,
+                                      ),
+                                    ),
+                                    suffixIconConstraints: const BoxConstraints(
+                                      minWidth: 44,
+                                      minHeight: 44,
+                                    ),
+                                    hintText: kIsWeb ? null : hint,
+                                    hint: kIsWeb
+                                        ? WebSearchHint(controller: _searchCtrl)
+                                        : null,
+                                    hintStyle: TextStyle(
+                                      color: isLight
+                                          ? Theme.of(context)
+                                              .colorScheme
+                                              .onSurfaceVariant
+                                              .withValues(alpha: 0.90)
+                                          : _homeDarkSecondaryText,
+                                      fontWeight: FontWeight.w400,
+                                    ),
+                                    isDense: true,
+                                    contentPadding: EdgeInsets.zero,
+                                    border: InputBorder.none,
+                                    enabledBorder: InputBorder.none,
+                                    focusedBorder: InputBorder.none,
+                                  ),
+                                ),
                               ),
                             ),
-                            suffixIconConstraints: const BoxConstraints(
-                              minWidth: 44,
-                              minHeight: 44,
-                            ),
-                            hintText: hint,
-                            hintStyle: TextStyle(
-                              color: isLight
-                                  ? Theme.of(context)
-                                      .colorScheme
-                                      .onSurfaceVariant
-                                      .withValues(alpha: 0.90)
-                                  : _homeDarkSecondaryText,
-                              fontWeight: FontWeight.w400,
-                            ),
-                            isDense: true,
-                            contentPadding: EdgeInsets.zero,
-                            border: InputBorder.none,
-                            enabledBorder: InputBorder.none,
-                            focusedBorder: InputBorder.none,
-                          ),
-                          onChanged: (v) {
-                            _searchAnalytics.queryChanged(v);
-                            _searchDebounce?.cancel();
-                            _searchDebounce =
-                                Timer(const Duration(milliseconds: 400), () {
-                              if (!mounted) return;
-                              setState(() => _search = v.trim());
-                              _persistFilters();
-                              unawaited(_reloadFeed(reset: true));
-                            });
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: AttaRefreshIndicator(
+                        onRefresh: _handleRefresh,
+                        edgeOffset: 8,
+                        child: Builder(
+                          builder: (context) {
+                            if (_isInitialLoading && _feedItems.isEmpty) {
+                              return SkeletonListingGrid(
+                                crossAxisCount: wideWeb
+                                    ? WebMarketplaceLayout.homeColumns(context)
+                                    : 2,
+                                childAspectRatio: wideWeb ? 0.94 : 0.72,
+                                physics: const AlwaysScrollableScrollPhysics(),
+                              );
+                            }
+
+                            if (_feedError != null && _feedItems.isEmpty) {
+                              return ListView(
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                children: const [
+                                  Padding(
+                                    padding: EdgeInsets.only(top: 120),
+                                    child: Center(
+                                      child: Text(
+                                        'Не удалось загрузить объявления. Потяните вниз, чтобы повторить.',
+                                        textAlign: TextAlign.center,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              );
+                            }
+
+                            return StreamBuilder<FeedAd?>(
+                              stream: feedAds.streamActiveAd(),
+                              builder: (context, adSnap) {
+                                return _HomeFeedView(
+                                  key: _feedKey,
+                                  desktopCategories: wideWeb
+                                      ? _DesktopCategoryTiles(
+                                          onSelect: _selectCategory)
+                                      : null,
+                                  desktopHeading: _category == kCategories.first
+                                      ? 'Объявления'
+                                      : _category,
+                                  items: _feedItems,
+                                  ad: adSnap.data,
+                                  showcaseItems: _showcaseItems,
+                                  vipItems: _vipItems,
+                                  vipHasMore: _vipHasMore,
+                                  vipInitialIndex: _vipHomeRotationOffset,
+                                  showcaseLoading:
+                                      _showcaseLoading && !_showcaseLoadedOnce,
+                                  history: history,
+                                  reviews: reviews,
+                                  favs: favs,
+                                  userId: user?.uid ?? '',
+                                  isLoadingMore: _isLoadingMore,
+                                  hasMore: _hasMore,
+                                  onLoadMore: _loadMoreFeed,
+                                  onLoadMoreVip: _loadMoreVipShowcase,
+                                );
+                              },
+                            );
                           },
                         ),
                       ),
                     ),
                   ],
-                ),
-              ),
-              Expanded(
-                child: AttaRefreshIndicator(
-                  onRefresh: _handleRefresh,
-                  edgeOffset: 8,
-                  child: Builder(
-                    builder: (context) {
-                      if (_isInitialLoading && _feedItems.isEmpty) {
-                        return const SkeletonListingGrid(
-                          physics: AlwaysScrollableScrollPhysics(),
-                        );
-                      }
-
-                      if (_feedError != null && _feedItems.isEmpty) {
-                        return ListView(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          children: const [
-                            Padding(
-                              padding: EdgeInsets.only(top: 120),
-                              child: Center(
-                                child: Text(
-                                  'Не удалось загрузить объявления. Потяните вниз, чтобы повторить.',
-                                  textAlign: TextAlign.center,
-                                ),
-                              ),
-                            ),
-                          ],
-                        );
-                      }
-
-                      return StreamBuilder<FeedAd?>(
-                        stream: feedAds.streamActiveAd(),
-                        builder: (context, adSnap) {
-                          return _HomeFeedView(
-                            key: _feedKey,
-                            items: _feedItems,
-                            ad: adSnap.data,
-                            showcaseItems: _showcaseItems,
-                            vipItems: _vipItems,
-                            vipHasMore: _vipHasMore,
-                            vipInitialIndex: _vipHomeRotationOffset,
-                            showcaseLoading:
-                                _showcaseLoading && !_showcaseLoadedOnce,
-                            history: history,
-                            reviews: reviews,
-                            favs: favs,
-                            userId: user?.uid ?? '',
-                            isLoadingMore: _isLoadingMore,
-                            hasMore: _hasMore,
-                            onLoadMore: _loadMoreFeed,
-                            onLoadMoreVip: _loadMoreVipShowcase,
-                          );
-                        },
-                      );
-                    },
-                  ),
                 ),
               ),
             ],
@@ -1149,8 +1249,202 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
   }
 }
 
+class _DesktopCategoryTiles extends StatelessWidget {
+  const _DesktopCategoryTiles({required this.onSelect});
+
+  final ValueChanged<String> onSelect;
+  static const double tileHeight = 72;
+  static const double rowGap = 8;
+  static const double blockHeight = tileHeight * 2 + rowGap;
+
+  static const _rows = [
+    ['Авто', 'Недвижимость', 'Запчасти', 'Электроника', 'Для дома и дачи'],
+    ['Услуги', 'Работа', 'Одежда', 'Животные', 'Для бизнеса'],
+  ];
+
+  static const _tileWidths = [
+    [6, 6, 4, 5, 4],
+    [4, 4, 5, 5, 7],
+  ];
+  static const _accents = [
+    Color(0xFF347ABA),
+    Color(0xFF526C9F),
+    Color(0xFF397E7C),
+    Color(0xFF675C9E),
+    Color(0xFF92704E),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      children: [
+        for (final (rowIndex, row) in _rows.indexed)
+          Padding(
+            padding: EdgeInsets.only(top: rowIndex == 0 ? 0 : rowGap),
+            child: Row(
+              children: [
+                for (final (index, category) in row.indexed) ...[
+                  if (index > 0) const SizedBox(width: 8),
+                  Expanded(
+                    flex: _tileWidths[rowIndex][index],
+                    child: Material(
+                      color: Color.alphaBlend(
+                        _accents[index].withValues(
+                          alpha:
+                              theme.brightness == Brightness.dark ? 0.20 : 0.09,
+                        ),
+                        theme.colorScheme.surface,
+                      ),
+                      borderRadius: BorderRadius.circular(12),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: () => onSelect(category),
+                        child: SizedBox(
+                          height: tileHeight,
+                          child: Stack(
+                            children: [
+                              Positioned(
+                                right: 8,
+                                bottom: -5,
+                                child: Transform.rotate(
+                                  angle: -0.10,
+                                  child: Icon(
+                                    categoryIcon(category) ??
+                                        Icons.category_outlined,
+                                    size: 55,
+                                    color: theme.brightness == Brightness.dark
+                                        ? theme.colorScheme.primary
+                                        : _accents[index],
+                                  ),
+                                ),
+                              ),
+                              Positioned(
+                                left: 10,
+                                top: 8,
+                                right: 10,
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerLeft,
+                                  child: Text(
+                                    category,
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    style: theme.textTheme.labelLarge,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _DesktopCategoryBrowser extends StatefulWidget {
+  const _DesktopCategoryBrowser();
+
+  @override
+  State<_DesktopCategoryBrowser> createState() =>
+      _DesktopCategoryBrowserState();
+}
+
+class _DesktopCategoryBrowserState extends State<_DesktopCategoryBrowser> {
+  late String _category =
+      kCategories.firstWhere((category) => category != 'Все');
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Dialog(
+      child: SizedBox(
+        width: 850,
+        height: 560,
+        child: Column(
+          children: [
+            ListTile(
+              title: Text('Каталог ATTA',
+                  style: Theme.of(context).textTheme.titleLarge),
+              trailing: IconButton(
+                tooltip: 'Закрыть',
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.close),
+              ),
+            ),
+            const Divider(height: 1),
+            Expanded(
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 200,
+                    child: ListView(
+                      primary: false,
+                      children: [
+                        for (final category
+                            in kCategories.where((name) => name != 'Все'))
+                          ListTile(
+                            dense: true,
+                            selected: _category == category,
+                            selectedTileColor: colors.secondaryContainer,
+                            title: Text(category),
+                            onTap: () => setState(() => _category = category),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const VerticalDivider(width: 1),
+                  Expanded(
+                    child: ListView(
+                      primary: false,
+                      padding: const EdgeInsets.all(20),
+                      children: [
+                        Text(_category,
+                            style: Theme.of(context).textTheme.headlineSmall),
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 10,
+                          children: [
+                            FilledButton.tonal(
+                              onPressed: () =>
+                                  Navigator.pop(context, (_category, 'Все')),
+                              child: const Text('Все объявления раздела'),
+                            ),
+                            for (final subcategory
+                                in kSubcategories[_category] ??
+                                    const <String>[])
+                              if (subcategory != 'Все')
+                                ActionChip(
+                                  label: Text(subcategory),
+                                  onPressed: () => Navigator.pop(
+                                      context, (_category, subcategory)),
+                                ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class CategoryFeedScreen extends StatefulWidget {
   final String category;
+  final String initialSubcategory;
   final int? initialPriceFrom;
   final int? initialPriceTo;
   final String initialLocation;
@@ -1178,6 +1472,7 @@ class CategoryFeedScreen extends StatefulWidget {
   const CategoryFeedScreen({
     super.key,
     required this.category,
+    this.initialSubcategory = 'Все',
     this.initialPriceFrom,
     this.initialPriceTo,
     this.initialLocation = '',
@@ -1212,7 +1507,7 @@ class _CategoryFeedScreenState extends State<CategoryFeedScreen> {
   final _searchCtrl = TextEditingController();
   final GlobalKey<_HomeFeedViewState> _feedKey =
       GlobalKey<_HomeFeedViewState>();
-  String _subcategory = 'Все';
+  late String _subcategory = widget.initialSubcategory;
   String _search = '';
   late int? _priceFrom = widget.initialPriceFrom;
   late int? _priceTo = widget.initialPriceTo;
@@ -1662,6 +1957,8 @@ class _CategoryFeedScreenState extends State<CategoryFeedScreen> {
 
 class _HomeFeedView extends StatefulWidget {
   final List<Listing> items;
+  final Widget? desktopCategories;
+  final String? desktopHeading;
   final FeedAd? ad;
   final List<ShowcaseItem> showcaseItems;
   final List<Listing> vipItems;
@@ -1680,6 +1977,8 @@ class _HomeFeedView extends StatefulWidget {
   const _HomeFeedView({
     super.key,
     required this.items,
+    this.desktopCategories,
+    this.desktopHeading,
     required this.ad,
     required this.showcaseItems,
     required this.vipItems,
@@ -1707,6 +2006,7 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
   bool _adVisible = false;
   bool _trackingImpression = false;
   bool _visibilityCheckScheduled = false;
+  bool _openingShowcaseItem = false;
 
   static const _gridDelegate = SliverGridDelegateWithFixedCrossAxisCount(
     crossAxisCount: 2,
@@ -1833,20 +2133,35 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
   }
 
   Future<void> _openShowcaseItem(ShowcaseItem item) async {
+    if (_openingShowcaseItem) return;
+    _openingShowcaseItem = true;
+    unawaited(_recordShowcaseClick(
+      context.read<ShowcaseService>(),
+      item.promotionId,
+    ));
     try {
-      await context.read<ShowcaseService>().recordClick(item.promotionId);
-    } catch (_) {}
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => ShowcasePreviewScreen(item: item),
+        ),
+      );
+    } finally {
+      _openingShowcaseItem = false;
+    }
+  }
 
-    if (!mounted) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => ShowcasePreviewScreen(item: item),
-      ),
-    );
+  Future<void> _recordShowcaseClick(
+    ShowcaseService showcaseService,
+    String promotionId,
+  ) async {
+    try {
+      await showcaseService.recordClick(promotionId);
+    } catch (_) {}
   }
 
   Widget _buildCard(BuildContext context, Listing item) {
     final card = FavoriteListingCard(
+      key: ValueKey('home_listing:${item.id}'),
       listing: item,
       favoritesService: widget.favs,
       userId: widget.userId,
@@ -1903,24 +2218,68 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
   }) {
     final slivers = <Widget>[];
 
-    if (visibleAd) {
+    final categories = widget.desktopCategories;
+    if (categories != null) {
       slivers.add(
         SliverToBoxAdapter(
           child: Padding(
-            key: _adKey,
-            padding: const EdgeInsets.fromLTRB(10, 4, 10, 0),
-            child: FeedAdBanner(
-              ad: widget.ad!,
-              onTapAd: (ad) {
-                if (ad.hasLink) {
-                  unawaited(_openAd(ad));
-                }
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final categoryWidth = (constraints.maxWidth * 0.5)
+                    .clamp(640.0,
+                        constraints.maxWidth.clamp(640.0, double.infinity))
+                    .clamp(0, constraints.maxWidth)
+                    .toDouble();
+                const categoryGap = 12.0;
+                final remainingWidth =
+                    constraints.maxWidth - categoryWidth - categoryGap;
+                final sideBySide = visibleAd && remainingWidth >= 228;
+                final categoryBlock = SizedBox(
+                  width: categoryWidth,
+                  child: categories,
+                );
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (sideBySide)
+                      Row(
+                        children: [
+                          categoryBlock,
+                          const SizedBox(width: categoryGap),
+                          Expanded(
+                            child: _buildFeedAd(
+                              inset: EdgeInsets.zero,
+                              compact: true,
+                            ),
+                          ),
+                        ],
+                      )
+                    else ...[
+                      categoryBlock,
+                      if (visibleAd)
+                        _buildFeedAd(
+                          inset: const EdgeInsets.only(top: 8),
+                          compact: true,
+                        ),
+                    ],
+                    if (widget.desktopHeading case final heading?)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          heading,
+                          style: Theme.of(context).textTheme.headlineSmall,
+                        ),
+                      ),
+                  ],
+                );
               },
-              onDisplayedAdChanged: _handleDisplayedAdChanged,
             ),
           ),
         ),
       );
+    } else if (visibleAd) {
+      slivers.add(SliverToBoxAdapter(child: _buildFeedAd()));
     }
 
     if (widget.showcaseLoading) {
@@ -1953,7 +2312,56 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
   @override
   Widget build(BuildContext context) {
     final visibleAd = widget.ad != null && widget.ad!.isVisibleNow;
+    final sideAd = widget.desktopCategories == null &&
+        visibleAd &&
+        WebMarketplaceLayout.isWide(context) &&
+        MediaQuery.sizeOf(context).width >= 1280;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: _buildFeed(visibleAd: visibleAd && !sideAd)),
+        if (sideAd)
+          SizedBox(
+            width: 224,
+            child: ListView(
+              primary: false,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(10, 12, 10, 4),
+                  child: Text('Реклама'),
+                ),
+                _buildFeedAd(),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
 
+  Widget _buildFeedAd({
+    EdgeInsets inset = const EdgeInsets.fromLTRB(10, 4, 10, 0),
+    bool compact = false,
+  }) =>
+      Padding(
+        key: _adKey,
+        padding: inset,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight:
+                compact ? _DesktopCategoryTiles.blockHeight : double.infinity,
+          ),
+          child: FeedAdBanner(
+            ad: widget.ad!,
+            imageFit: compact ? BoxFit.fill : BoxFit.cover,
+            onTapAd: (ad) {
+              if (ad.hasLink) unawaited(_openAd(ad));
+            },
+            onDisplayedAdChanged: _handleDisplayedAdChanged,
+          ),
+        ),
+      );
+
+  Widget _buildFeed({required bool visibleAd}) {
     if (widget.items.isEmpty) {
       final showcaseItems = widget.showcaseItems;
       return CustomScrollView(
@@ -2014,6 +2422,14 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
   }
 
   List<Widget> _buildListingSlivers(List<Listing> vipItems) {
+    final gridDelegate = WebMarketplaceLayout.isWide(context)
+        ? SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: WebMarketplaceLayout.homeColumns(context),
+            mainAxisSpacing: 12,
+            crossAxisSpacing: 12,
+            childAspectRatio: 0.94,
+          )
+        : _gridDelegate;
     const firstInsertionIndex = 12;
     const ordinaryItemsBeforeSecondShowcase = 40;
     final headCount = widget.items.length < firstInsertionIndex
@@ -2028,7 +2444,7 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
       SliverPadding(
         padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
         sliver: SliverGrid(
-          gridDelegate: _gridDelegate,
+          gridDelegate: gridDelegate,
           delegate: SliverChildBuilderDelegate(
             (context, index) => _buildCard(context, widget.items[index]),
             childCount: headCount,
@@ -2046,7 +2462,7 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
           sliver: SliverGrid(
-            gridDelegate: _gridDelegate,
+            gridDelegate: gridDelegate,
             delegate: SliverChildBuilderDelegate(
               (context, index) =>
                   _buildCard(context, widget.items[headCount + index]),
@@ -2072,7 +2488,7 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
           sliver: SliverGrid(
-            gridDelegate: _gridDelegate,
+            gridDelegate: gridDelegate,
             delegate: SliverChildBuilderDelegate(
               (context, index) => _buildCard(
                 context,
@@ -2299,6 +2715,7 @@ class _ShowcaseCard extends StatelessWidget {
                       imageUrl: photo,
                       categoryHint: 'listings',
                       borderRadius: 0,
+                      listingLoadingPlaceholder: true,
                     ),
                   ),
                   DecoratedBox(
@@ -2711,6 +3128,7 @@ class _VipPreviewCard extends StatelessWidget {
                               imageUrl: photo,
                               categoryHint: 'listings',
                               borderRadius: 0,
+                              listingLoadingPlaceholder: true,
                             ),
                           ),
                         ),
@@ -2844,7 +3262,7 @@ class _CategoryRow extends StatelessWidget {
     return SizedBox(
       height: kCategoryStripHeight,
       child: ListView.separated(
-        clipBehavior: Clip.none,
+        clipBehavior: Clip.hardEdge,
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         scrollDirection: Axis.horizontal,
         itemCount: kCategories.length,
@@ -3099,6 +3517,34 @@ class _HomeFilters {
     required this.onlyUncrashed,
     required this.onlyWithPhoto,
   });
+
+  factory _HomeFilters.forSearch(String category) => _HomeFilters(
+        category: category,
+        subcategory: 'Все',
+        priceFrom: null,
+        priceTo: null,
+        location: '',
+        preferFirst: false,
+        radiusKm: null,
+        autoBrand: '',
+        autoModel: '',
+        autoCondition: '',
+        autoYearFrom: null,
+        autoYearTo: null,
+        autoMileageFrom: null,
+        autoMileageTo: null,
+        autoTransmission: '',
+        autoDrive: '',
+        autoBodyType: '',
+        autoFuel: '',
+        autoColor: '',
+        autoEngineVolumeFrom: null,
+        autoEngineVolumeTo: null,
+        autoOwners: null,
+        autoCleared: null,
+        onlyUncrashed: false,
+        onlyWithPhoto: false,
+      );
 }
 
 class _FilteredListingsScreen extends StatefulWidget {
@@ -3117,6 +3563,8 @@ class _FilteredListingsScreen extends StatefulWidget {
 
 class _FilteredListingsScreenState extends State<_FilteredListingsScreen> {
   static const int _pageSize = 15;
+  late final SearchAttemptAnalytics _searchAnalytics = SearchAttemptAnalytics(
+      context.read<ListingsService>().recordSearchAttempt);
   final GlobalKey<_HomeFeedViewState> _feedKey =
       GlobalKey<_HomeFeedViewState>();
   List<Listing> _items = const <Listing>[];
@@ -3250,7 +3698,14 @@ class _FilteredListingsScreenState extends State<_FilteredListingsScreen> {
   @override
   void initState() {
     super.initState();
+    _searchAnalytics.queryChanged(widget.search);
     unawaited(_reload(reset: true));
+  }
+
+  @override
+  void dispose() {
+    _searchAnalytics.dispose();
+    super.dispose();
   }
 
   List<Listing> _mergeUniqueListings(
@@ -3292,6 +3747,13 @@ class _FilteredListingsScreenState extends State<_FilteredListingsScreen> {
         cursor: reset ? null : _nextCursor,
       );
       if (!mounted || requestId != _requestSerial) return;
+      if (reset) {
+        _searchAnalytics.resultReceived(
+          query: search,
+          resultCount: page.items.length,
+          hasRestrictiveFilters: _hasRestrictiveSearchFilters(_feedFilters),
+        );
+      }
       setState(() {
         _items = reset
             ? List<Listing>.from(page.items)
@@ -3837,6 +4299,7 @@ class _FiltersScreenState extends State<_FiltersScreen> {
     required List<String> options,
     required String current,
     required ValueChanged<String> onSelected,
+    bool showCategoryIcons = false,
   }) async {
     final selected = await showModalBottomSheet<String>(
       context: context,
@@ -3844,11 +4307,47 @@ class _FiltersScreenState extends State<_FiltersScreen> {
       builder: (context) => SafeArea(
         child: ListView.separated(
           shrinkWrap: true,
+          padding: showCategoryIcons
+              ? const EdgeInsets.fromLTRB(12, 0, 12, 8)
+              : null,
           itemCount: options.length,
           separatorBuilder: (_, __) => const SizedBox(height: 2),
           itemBuilder: (context, index) {
             final option = options[index];
             final selected = option == current;
+            if (showCategoryIcons) {
+              final theme = Theme.of(context);
+              final colors = theme.colorScheme;
+              final foreground =
+                  selected ? colors.onSecondaryContainer : colors.onSurface;
+              return ListTile(
+                dense: true,
+                selected: selected,
+                selectedColor: foreground,
+                selectedTileColor: colors.secondaryContainer,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                minLeadingWidth: 32,
+                horizontalTitleGap: 12,
+                leading: CategoryPickerIcon(
+                  category: option,
+                  selected: selected,
+                ),
+                title: Text(
+                  option,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: foreground,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+                trailing: selected
+                    ? Icon(Icons.check_rounded, size: 19, color: foreground)
+                    : null,
+                onTap: () => Navigator.pop(context, option),
+              );
+            }
             return ListTile(
               title: Text(option),
               trailing: selected ? const Icon(Icons.check) : null,
@@ -4024,6 +4523,7 @@ class _FiltersScreenState extends State<_FiltersScreen> {
                 title: 'Категория',
                 options: cats,
                 current: _category,
+                showCategoryIcons: true,
                 onSelected: (value) {
                   setState(() {
                     _category = value;

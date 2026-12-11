@@ -15,6 +15,7 @@ import 'package:atta/src/services/profile_service.dart';
 import 'package:atta/src/widgets/app_error_view.dart';
 import 'package:atta/src/widgets/skeletons.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
@@ -253,6 +254,66 @@ void main() {
         findsOneWidget);
     expect(find.byKey(const ValueKey<String>('avatar-other-in-1')),
         findsOneWidget);
+  });
+
+  testWidgets('chat copies a message and pastes it into the draft',
+      (tester) async {
+    String? clipboardText;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      switch (call.method) {
+        case 'Clipboard.setData':
+          clipboardText = (call.arguments as Map)['text'] as String?;
+          return null;
+        case 'Clipboard.hasStrings':
+          return {'value': clipboardText?.isNotEmpty ?? false};
+        case 'Clipboard.getData':
+          return {'text': clipboardText};
+        default:
+          return null;
+      }
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    const original = 'Текст из переписки';
+    final chatService = _InboxFakeChatService(
+      chat: _chatFixture(),
+      messages: [
+        ChatMessage(
+          id: 'incoming-copy',
+          chatId: 'chat-1',
+          senderId: 'user-2',
+          text: original,
+          createdAt: DateTime.parse('2026-06-30T09:59:00.000Z'),
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      _buildInboxApp(
+        chatService: chatService,
+        child: const ChatScreen(chatId: 'chat-1'),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+
+    await tester.longPress(find.text(original));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('Скопировать'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(clipboardText, original);
+
+    final composer = find.byType(TextField);
+    await tester.longPress(composer);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('Paste'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.widget<TextField>(composer).controller!.text, original);
   });
 
   testWidgets('chat message bubbles align by sender and keep compact width',

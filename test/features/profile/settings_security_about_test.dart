@@ -132,6 +132,33 @@ void main() {
     expect(find.text('Подтвердите email как способ входа'), findsOneWidget);
   });
 
+  testWidgets('unverified phone stays orange and opens confirmation',
+      (tester) async {
+    await tester.pumpWidget(_settingsApp(
+      auth: _FakeAuthService(
+        email: 'member@gmail.com',
+        emailVerified: true,
+        phoneVerified: false,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Подтвердите номер телефона'), findsOneWidget);
+    expect(tester.widget<Text>(find.text('Безопасность')).style?.color,
+        Colors.orange.shade700);
+    await tester.tap(find.text('Безопасность'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('change-phone')));
+    await tester.pumpAndSettle();
+    expect(find.text('Подтвердить телефон'), findsOneWidget);
+    expect(
+        tester
+            .widget<TextField>(find.byKey(const ValueKey('new-phone')))
+            .controller
+            ?.text,
+        '999 123-45-67');
+  });
+
   testWidgets('settings saves name without phone', (tester) async {
     final auth = _FakeAuthService();
     final profile = _FakeProfileService();
@@ -354,11 +381,13 @@ class _FakeAuthService extends AuthService {
   _FakeAuthService({
     this.email,
     this.emailVerified = false,
+    this.phoneVerified = true,
     this.startError,
   });
 
   final String? email;
   final bool emailVerified;
+  final bool phoneVerified;
   final Object? startError;
   int recoveryStarts = 0;
   String phone = '+79991234567';
@@ -423,7 +452,7 @@ class _FakeAuthService extends AuthService {
         uid: 'user-1',
         displayName: 'ATTA User',
         phone: phone,
-        phoneVerified: true,
+        phoneVerified: phoneVerified,
         email: email,
         emailVerified: emailVerified,
       );

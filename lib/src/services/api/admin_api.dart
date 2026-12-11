@@ -72,6 +72,23 @@ class AdminApi {
     return Map<String, dynamic>.from(response as Map);
   }
 
+  Future<Map<String, dynamic>> searchOccurrences({
+    required String normalizedQuery,
+    required bool allSearches,
+    required String period,
+    String? cursor,
+  }) async {
+    final response = await client.get('/admin/analytics/search-occurrences',
+        authorized: true,
+        queryParameters: {
+          'normalizedQuery': normalizedQuery,
+          'allSearches': '$allSearches',
+          'period': period,
+          if ((cursor ?? '').isNotEmpty) 'cursor': cursor,
+        });
+    return Map<String, dynamic>.from(response as Map);
+  }
+
   Future<Map<String, dynamic>> repeatedMessages() async {
     final response = await client.get('/admin/analytics/repeated-messages',
         authorized: true);
@@ -476,6 +493,23 @@ class AdminApi {
             'from': from,
             'to': to,
             'ticketPrice': ticketPrice
+          }) as Map);
+
+  Future<Map<String, dynamic>> raffleRegistrations({
+    String? from,
+    String? to,
+    String? asOf,
+    int start = 1,
+    int limit = 50,
+  }) async =>
+      Map<String, dynamic>.from(await client.get('/admin/raffle/registrations',
+          authorized: true,
+          queryParameters: {
+            if (from != null) 'from': from,
+            if (to != null) 'to': to,
+            if (asOf != null) 'asOf': asOf,
+            'start': '$start',
+            'limit': '$limit',
           }) as Map);
 
   Future<Map<String, dynamic>> raffleParticipants(

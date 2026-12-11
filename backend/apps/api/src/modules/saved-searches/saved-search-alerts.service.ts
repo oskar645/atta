@@ -52,8 +52,45 @@ export class SavedSearchAlertsService {
         if (searches.length < 100) break;
         cursor = searches[searches.length - 1].id;
       }
+      await this.notifyFollowers(listing);
     } catch (error) {
       this.logger.error(`Saved search alerts failed listingId=${listingId} error=${error instanceof Error ? error.name : 'unknown'}`);
+    }
+  }
+
+  private async notifyFollowers(listing: { id: string; ownerId: string; title: string; publishedAt: Date | null; createdAt: Date }) {
+    let cursor: string | undefined;
+    for (;;) {
+      const follows = await this.prisma.userFollow.findMany({
+        where: {
+          sellerId: listing.ownerId,
+          createdAt: { lte: listing.publishedAt ?? listing.createdAt },
+          follower: { status: UserStatus.ACTIVE, deletedAt: null },
+        },
+        orderBy: { followerId: 'asc' },
+        take: 100,
+        ...(cursor ? { cursor: { followerId_sellerId: { followerId: cursor, sellerId: listing.ownerId } }, skip: 1 } : {}),
+      });
+      for (const follow of follows) {
+        const item = await this.prisma.$transaction(async tx => {
+          await tx.$queryRaw`SELECT follower_id FROM user_follows WHERE follower_id = ${follow.followerId}::uuid AND seller_id = ${listing.ownerId}::uuid FOR UPDATE`;
+          const current = await tx.listing.findFirst({ where: this.publicListing(listing.id) });
+          if (!current) return null;
+          const existing = await tx.userNotification.findFirst({ where: {
+            userId: follow.followerId, type: NotificationType.FOLLOW,
+            payload: { path: ['listingId'], equals: listing.id },
+          } });
+          if (existing) return null;
+          return tx.userNotification.create({ data: {
+            userId: follow.followerId, scope: NotificationScope.PERSONAL, type: NotificationType.FOLLOW,
+            title: 'Новое объявление по подписке', body: current.title,
+            payload: { actionType: 'follow_listing', listingId: listing.id, sellerId: listing.ownerId },
+          } });
+        });
+        if (item) await this.notifications.publishNotification(item);
+      }
+      if (follows.length < 100) break;
+      cursor = follows[follows.length - 1].followerId;
     }
   }
 

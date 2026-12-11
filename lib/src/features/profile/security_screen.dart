@@ -65,7 +65,11 @@ class _SecurityScreenState extends State<SecurityScreen> {
               );
               if (mounted) setState(() {});
             },
-            child: Text(phone.isEmpty ? 'Добавить' : 'Изменить'),
+            child: Text(phone.isEmpty
+                ? 'Добавить'
+                : user.phoneVerified
+                    ? 'Изменить'
+                    : 'Подтвердить'),
           ),
         ),
         const SizedBox(height: 28),
@@ -119,6 +123,15 @@ class _ChangePhoneScreenState extends State<ChangePhoneScreen> {
   bool _busy = false;
   String? _status;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final user = context.read<AuthService>().currentUser;
+    if (user != null && !user.phoneVerified) {
+      _phone.text = formatRuPhoneForField(user.phone ?? '');
+    }
+  }
 
   @override
   void dispose() {
@@ -232,12 +245,16 @@ class _ChangePhoneScreenState extends State<ChangePhoneScreen> {
   @override
   Widget build(BuildContext context) {
     final verification = _verification;
-    final hasPhone =
-        context.read<AuthService>().currentUser?.phone?.trim().isNotEmpty ==
-            true;
+    final user = context.read<AuthService>().currentUser;
+    final hasPhone = user?.phone?.trim().isNotEmpty == true;
+    final confirmingCurrentPhone = hasPhone && user?.phoneVerified == false;
     return Scaffold(
       appBar: AppBar(
-          title: Text(hasPhone ? 'Изменить телефон' : 'Добавить телефон')),
+          title: Text(confirmingCurrentPhone
+              ? 'Подтвердить телефон'
+              : hasPhone
+                  ? 'Изменить телефон'
+                  : 'Добавить телефон')),
       body: ListView(
         padding: const EdgeInsets.all(24),
         children: [
@@ -250,7 +267,7 @@ class _ChangePhoneScreenState extends State<ChangePhoneScreen> {
               keyboardType: TextInputType.phone,
               inputFormatters: const [RuPhoneInputFormatter()],
               decoration: const InputDecoration(
-                labelText: 'Новый номер',
+                labelText: 'Номер телефона',
                 prefixText: '+7 ',
                 hintText: '999 123-45-67',
               ),

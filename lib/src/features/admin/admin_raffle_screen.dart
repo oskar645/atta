@@ -11,6 +11,8 @@ import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../utils/moscow_calendar.dart';
+import 'admin_raffle_registrations_screen.dart';
+import 'raffle_date_picker.dart';
 
 import 'raffle_csv_download_stub.dart'
     if (dart.library.html) 'raffle_csv_download_web.dart' as csv_download;
@@ -143,13 +145,12 @@ class _AdminRaffleScreenState extends State<AdminRaffleScreen> {
     final now = DateTime.now();
     final first = start ? DateTime(2020) : (startDate ?? DateTime(2020));
     final last = DateTime(now.year + 30, 12, 31);
-    final selected = await showDatePicker(
-      context: context,
+    final selected = await showRaffleDatePicker(
+      context,
       initialDate: start ? (startDate ?? now) : (endDate ?? startDate ?? now),
       firstDate: first,
       lastDate: last,
-      initialDatePickerMode: DatePickerMode.year,
-      helpText: start ? 'Дата начала розыгрыша' : 'Дата окончания розыгрыша',
+      title: start ? 'Дата начала розыгрыша' : 'Дата окончания розыгрыша',
     );
     if (selected == null || !mounted) return;
     setState(() {
@@ -598,6 +599,24 @@ class _AdminRaffleScreenState extends State<AdminRaffleScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
         children: [
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.people_outline),
+              title: const Text('По регистрации'),
+              subtitle:
+                  const Text('Все зарегистрированные за выбранный период'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const AdminRaffleRegistrationsScreen(),
+                ),
+              ),
+            ),
+          ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(4, 12, 4, 8),
+            child: Text('По купленным билетам'),
+          ),
           _PanelCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,

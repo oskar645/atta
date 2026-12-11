@@ -858,6 +858,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
           userId: authUser.userId,
           scope: NotificationScope.PERSONAL,
           isRead: false,
+          type: { notIn: [NotificationType.SAVED_SEARCH, NotificationType.FOLLOW] },
         },
         data: {
           isRead: true,

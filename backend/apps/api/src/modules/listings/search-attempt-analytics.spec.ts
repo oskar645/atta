@@ -55,3 +55,28 @@ test('independent attempts remain independently countable', async () => {
   assert.equal(rows.size, 2);
   assert.deepEqual([...rows.values()].map((x) => x.normalizedQuery), ['арматура', 'арматура']);
 });
+
+test('a signed-in search records the account id in both search tables', async () => {
+  const { service, rows, allRows } = serviceWithStore();
+  const userId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+  await service.recordSearchAttempt(
+    { attemptId: attempt, query: 'Номер телефона', resultCount: 0, hasRestrictiveFilters: false },
+    userId,
+  );
+  assert.equal(rows.get(attempt).userId, userId);
+  assert.equal(allRows.get(attempt).userId, userId);
+  assert.equal(rows.get(attempt).identityRecorded, true);
+});
+
+test('a new-client search without an account is explicitly marked as identity checked', async () => {
+  const { service, rows } = serviceWithStore();
+  await service.recordSearchAttempt({ attemptId: attempt, query: 'Номер телефона', resultCount: 0, hasRestrictiveFilters: false, identityContextKnown: true });
+  assert.equal(rows.get(attempt).userId, undefined);
+  assert.equal(rows.get(attempt).identityRecorded, true);
+});
+
+test('old clients without identity context remain explicitly unknown', async () => {
+  const { service, rows } = serviceWithStore();
+  await service.recordSearchAttempt({ attemptId: attempt, query: 'Номер телефона', resultCount: 0, hasRestrictiveFilters: false });
+  assert.equal(rows.get(attempt).identityRecorded, false);
+});

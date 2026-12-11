@@ -995,7 +995,7 @@ class _SupportMessageImage extends StatelessWidget {
             categoryHint: 'support',
             borderRadius: 0,
             errorLabel: 'Фото недоступно',
-            placeholderLabel: 'Загрузка фото...',
+            listingLoadingPlaceholder: true,
           ),
         ),
       ),

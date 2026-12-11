@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:atta/src/features/favorites/favorites_screen.dart';
 import 'package:atta/src/models/listing.dart';
 import 'package:atta/src/services/auth_service.dart';
+import 'package:atta/src/services/api/api_exception.dart';
 import 'package:atta/src/services/favorites_service.dart';
 import 'package:atta/src/services/follow_service.dart';
 import 'package:atta/src/services/listing_history_service.dart';
@@ -547,6 +548,22 @@ void main() {
     await tester.drag(find.byType(GridView).last, const Offset(0, -900));
     await tester.pumpAndSettle();
     expect(history.requests, <String?>[null, 'v2', 'v3']);
+  });
+
+  testWidgets('viewed listings skip a missing listing and show the rest',
+      (tester) async {
+    await tester.pumpWidget(
+      _wrapFavorites(
+        historyService: _PagedHistoryService(),
+        listingsService: _MissingViewedListingsService(),
+      ),
+    );
+    await tester.tap(find.text('Просмотренные'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('listing-0'), findsWidgets);
+    expect(find.text('listing-2'), findsWidgets);
+    expect(find.text('Не удалось загрузить просмотренные.'), findsNothing);
   });
 
   testWidgets('following load more is incremental and stops', (tester) async {
@@ -1148,6 +1165,16 @@ class _MissingOneListingsService extends ListingsService {
 class _ByIdListingsService extends ListingsService {
   @override
   Future<Listing?> getListingById(String id) async {
+    return _listingFixture(id: id, title: id);
+  }
+}
+
+class _MissingViewedListingsService extends ListingsService {
+  @override
+  Future<Listing?> getListingById(String id) async {
+    if (id == 'listing-1') {
+      throw const ApiException('Not found', statusCode: 404);
+    }
     return _listingFixture(id: id, title: id);
   }
 }

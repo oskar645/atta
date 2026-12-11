@@ -1,3 +1,4 @@
+import 'package:atta/src/theme/action_button_colors.dart';
 import 'admin_usage_analytics.dart';
 import 'dart:async';
 import 'dart:io';
@@ -289,6 +290,8 @@ class _TimewebAdminListingsModerationTabState
   String? _errorText;
   bool _loading = true;
   bool _loadedOnce = false;
+  String? _nextCursor;
+  bool _loadingMore = false;
   @override
   void initState() {
     super.initState();
@@ -341,16 +344,49 @@ class _TimewebAdminListingsModerationTabState
       status: _status,
       forceRefresh: forceRefresh,
     );
+    _nextCursor = response['nextCursor']?.toString();
     final rawItems = response['items'];
-    return rawItems is List
-        ? rawItems
-            .whereType<Map>()
-            .map(
-              (item) =>
-                  item.map((key, value) => MapEntry(key.toString(), value)),
-            )
-            .toList(growable: false)
-        : const <Map<String, dynamic>>[];
+    return _parseListings(rawItems);
+  }
+
+  List<Map<String, dynamic>> _parseListings(Object? rawItems) =>
+      rawItems is List
+          ? rawItems
+              .whereType<Map>()
+              .map(
+                (item) =>
+                    item.map((key, value) => MapEntry(key.toString(), value)),
+              )
+              .toList(growable: false)
+          : const <Map<String, dynamic>>[];
+
+  Future<void> _loadMore() async {
+    final cursor = _nextCursor;
+    if (_loadingMore || cursor == null || cursor.isEmpty) return;
+    final status = _status;
+    setState(() => _loadingMore = true);
+    try {
+      final response = await context.read<AdminService>().listings(
+            status: status,
+            cursor: cursor,
+          );
+      if (!mounted || status != _status) return;
+      final nextItems = _parseListings(response['items']);
+      final seen = _items.map(_id).toSet();
+      setState(() {
+        _items = <Map<String, dynamic>>[
+          ..._items,
+          ...nextItems.where((item) => seen.add(_id(item))),
+        ];
+        _nextCursor = response['nextCursor']?.toString();
+      });
+    } catch (error) {
+      if (mounted) {
+        showAppSnack(context, _friendlyAdminError(error), isError: true);
+      }
+    } finally {
+      if (mounted) setState(() => _loadingMore = false);
+    }
   }
 
   String _friendlyAdminError(Object error) {
@@ -377,6 +413,7 @@ class _TimewebAdminListingsModerationTabState
     if (_status == status) return;
     setState(() {
       _status = status;
+      _nextCursor = null;
       _errorText = null;
       _loading = true;
       _future = _load();
@@ -393,7 +430,11 @@ class _TimewebAdminListingsModerationTabState
         wasPending:
             (item['status'] ?? '').toString().toLowerCase() == 'pending',
       );
-      _removeItemLocally(listingId);
+      if (_status == 'recent') {
+        await _refresh();
+      } else {
+        _removeItemLocally(listingId);
+      }
       unawaited(adminService.dashboardStats(forceRefresh: true));
       if (!mounted) return;
       showAppSnack(context, 'Объявление одобрено');
@@ -422,7 +463,11 @@ class _TimewebAdminListingsModerationTabState
         wasPending:
             (item['status'] ?? '').toString().toLowerCase() == 'pending',
       );
-      _removeItemLocally(listingId);
+      if (_status == 'recent') {
+        await _refresh();
+      } else {
+        _removeItemLocally(listingId);
+      }
       unawaited(adminService.dashboardStats(forceRefresh: true));
       if (!mounted) return;
       showAppSnack(context, 'Объявление отклонено');
@@ -451,7 +496,11 @@ class _TimewebAdminListingsModerationTabState
         wasPending:
             (item['status'] ?? '').toString().toLowerCase() == 'pending',
       );
-      _removeItemLocally(listingId);
+      if (_status == 'recent') {
+        await _refresh();
+      } else {
+        _removeItemLocally(listingId);
+      }
       unawaited(adminService.dashboardStats(forceRefresh: true));
       if (!mounted) return;
       showAppSnack(context, 'Объявление скрыто');
@@ -529,8 +578,9 @@ class _TimewebAdminListingsModerationTabState
     }
   }
 
-  String _createdAt(Map<String, dynamic> item) {
-    final raw = (item['created_at'] ?? '').toString().trim();
+  String _itemTime(Map<String, dynamic> item) {
+    final field = _status == 'recent' ? 'updated_at' : 'created_at';
+    final raw = (item[field] ?? '').toString().trim();
     if (raw.isEmpty) return '';
     return raw.replaceFirst('T', ' ').split('.').first;
   }
@@ -587,6 +637,11 @@ class _TimewebAdminListingsModerationTabState
                         label: const Text('Все'),
                         selected: _status == 'all',
                         onSelected: _busy ? null : (_) => _setStatus('all'),
+                      ),
+                      ChoiceChip(
+                        label: const Text('Последние'),
+                        selected: _status == 'recent',
+                        onSelected: _busy ? null : (_) => _setStatus('recent'),
                       ),
                     ],
                   ),
@@ -648,7 +703,11 @@ class _TimewebAdminListingsModerationTabState
                                 ),
                               );
                               if (handled == true && mounted) {
-                                _removeItemLocally(listingId);
+                                if (_status == 'recent') {
+                                  await _refresh();
+                                } else {
+                                  _removeItemLocally(listingId);
+                                }
                               }
                             },
                             child: Padding(
@@ -722,7 +781,9 @@ class _TimewebAdminListingsModerationTabState
                                           'Статус: ${_statusLabel((item['status'] ?? '').toString())}',
                                         ),
                                         const SizedBox(height: 4),
-                                        Text('Создано: ${_createdAt(item)}'),
+                                        Text(_status == 'recent'
+                                            ? 'Последнее действие: ${_itemTime(item)}'
+                                            : 'Создано: ${_itemTime(item)}'),
                                         const SizedBox(height: 6),
                                         Text(
                                           'Нажмите, чтобы открыть подробный просмотр',
@@ -757,7 +818,11 @@ class _TimewebAdminListingsModerationTabState
                                     ),
                                   );
                                   if (handled == true && mounted) {
-                                    _removeItemLocally(listingId);
+                                    if (_status == 'recent') {
+                                      await _refresh();
+                                    } else {
+                                      _removeItemLocally(listingId);
+                                    }
                                   }
                                 },
                                 child: const Text('Открыть'),
@@ -771,6 +836,8 @@ class _TimewebAdminListingsModerationTabState
                                 child: const Text('Одобрить'),
                               ),
                               FilledButton.tonal(
+                                style:
+                                    AttaActionButtonColors.tonalStyle(context),
                                 onPressed: _busy ||
                                         (item['status'] ?? '').toString() ==
                                             'rejected'
@@ -789,6 +856,13 @@ class _TimewebAdminListingsModerationTabState
                     ),
                   );
                 },
+              ),
+            if (_nextCursor != null && _nextCursor!.isNotEmpty)
+              Center(
+                child: TextButton(
+                  onPressed: _loadingMore ? null : _loadMore,
+                  child: Text(_loadingMore ? 'Загрузка…' : 'Показать ещё'),
+                ),
               ),
           ],
         );
@@ -2611,6 +2685,7 @@ class _AdminListingReviewScreenState extends State<AdminListingReviewScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: FilledButton.tonal(
+                  style: AttaActionButtonColors.tonalStyle(context),
                   onPressed: _busy ? null : _reject,
                   child: Text(_busy ? '...' : 'Отклонить ❌'),
                 ),
@@ -3702,6 +3777,7 @@ class _AdminNotificationsTabState extends State<AdminNotificationsTab> {
           top: false,
           minimum: const EdgeInsets.only(bottom: 12),
           child: FilledButton.tonal(
+            style: AttaActionButtonColors.tonalStyle(context),
             onPressed: _sendingGlobal ? null : _sendGlobal,
             child: Text(
               _sendingGlobal ? 'Отправляем…' : 'Отправить ОБЩЕЕ уведомление',

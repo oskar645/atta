@@ -604,6 +604,8 @@ model ListingView {
 model ZeroResultSearch {
   id              String   @id @default(uuid()) @db.Uuid
   attemptId       String   @unique @map("attempt_id") @db.Uuid
+  userId          String?  @map("user_id") @db.Uuid
+  identityRecorded Boolean @default(false) @map("identity_recorded")
   query           String
   normalizedQuery String   @map("normalized_query")
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -618,6 +620,8 @@ model ZeroResultSearch {
 model SearchAttempt {
   id              String   @id @default(uuid()) @db.Uuid
   attemptId       String   @unique @map("attempt_id") @db.Uuid
+  userId          String?  @map("user_id") @db.Uuid
+  identityRecorded Boolean @default(false) @map("identity_recorded")
   query           String
   normalizedQuery String   @map("normalized_query")
   resultCount     Int      @map("result_count")

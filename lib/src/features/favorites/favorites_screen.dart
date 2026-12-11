@@ -1,8 +1,10 @@
+import '../home/web_marketplace_layout.dart';
 import 'dart:async';
 
 import 'package:atta/src/features/listings/listing_detail_screen.dart';
 import 'package:atta/src/models/listing.dart';
 import 'package:atta/src/services/api/api_config.dart';
+import 'package:atta/src/services/api/api_exception.dart';
 import 'package:atta/src/services/auth_service.dart';
 import 'package:atta/src/services/favorites_service.dart';
 import 'package:atta/src/services/follow_service.dart';
@@ -97,14 +99,6 @@ class _FavoritesScreenState extends State<FavoritesScreen>
 
   void _handleTabChanged() {
     if (mounted) setState(() {});
-    if (_tabController.indexIsChanging || _tabController.index != 1) return;
-    final userId = context.read<AuthService>().currentUser?.uid;
-    if (userId == null || userId.isEmpty) return;
-    unawaited(
-      context
-          .read<NotificationsService>()
-          .markSavedSearchNotificationsRead(userId),
-    );
   }
 
   Future<void> _showFavoriteActions(String userId) async {
@@ -227,10 +221,17 @@ class _FavoritesScreenState extends State<FavoritesScreen>
 
     return _favoritesTheme(
       context,
-      StreamBuilder<int>(
-        stream: notifications.streamUnreadSavedSearchCount(user.uid),
+      StreamBuilder<List<Map<String, dynamic>>>(
+        stream: notifications.streamPersonal(user.uid),
+        initialData: notifications.peekPersonal(user.uid),
         builder: (context, unreadSnap) {
-          final hasUnreadSavedSearchMatches = (unreadSnap.data ?? 0) > 0;
+          final unreadRows = (unreadSnap.data ?? const <Map<String, dynamic>>[])
+              .where((row) => row['is_read'] != true)
+              .toList();
+          final hasUnreadSavedSearchMatches =
+              unreadRows.any(notifications.isSavedSearchNotification);
+          final hasUnreadFollowedListings =
+              unreadRows.any(notifications.isFollowedListingNotification);
 
           return Scaffold(
             appBar: AppBar(
@@ -255,7 +256,15 @@ class _FavoritesScreenState extends State<FavoritesScreen>
                     ),
                   ),
                   const Tab(text: 'Просмотренные'),
-                  const Tab(text: 'Подписки'),
+                  Tab(
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    const Text('Подписки'),
+                    if (hasUnreadFollowedListings) ...[
+                      const SizedBox(width: 6),
+                      const Icon(Icons.brightness_1,
+                          size: 8, color: Colors.red),
+                    ],
+                  ])),
                 ],
               ),
             ),
@@ -426,12 +435,7 @@ class _FavoritesScreenState extends State<FavoritesScreen>
                           boxShadows: attaHomeSoftCardShadows(context),
                           darkSurfaceColor: _favoritesDarkSurface,
                           child: ListTile(
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => _SavedSearchResultsScreen(
-                                    savedSearch: item),
-                              ),
-                            ),
+                            onTap: () => _openSavedSearchResults(context, item),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(16),
                             ),
@@ -442,11 +446,7 @@ class _FavoritesScreenState extends State<FavoritesScreen>
                                   : Icons.favorite_border,
                               color: item.alertsEnabled ? Colors.red : null,
                             ),
-                            title: Text(
-                              item.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                            title: _SavedSearchTitle(item: item),
                             subtitle: Text(summary),
                             trailing: Row(
                               mainAxisSize: MainAxisSize.min,
@@ -600,40 +600,38 @@ class _FavoritesScreenState extends State<FavoritesScreen>
                         return GridView.builder(
                           padding: const EdgeInsets.all(10),
                           gridDelegate:
-                              const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 2,
-                            mainAxisSpacing: 8,
-                            crossAxisSpacing: 8,
-                            childAspectRatio: 0.72,
-                          ),
+                              WebMarketplaceLayout.listingGrid(context),
                           itemCount: subscribedListings.length,
                           itemBuilder: (context, index) {
                             final item = subscribedListings[index];
-                            return FavoriteListingCard(
-                              listing: item,
-                              favoritesService: favs,
-                              userId: user.uid,
-                              isSeen: history.hasViewed(item.id),
-                              reviews: reviews,
-                              whiteSurfaceInLightTheme: true,
-                              ordinaryCardShadows: attaPlainShadows(context),
-                              ordinaryCardColor: Colors.white,
-                              ordinaryCardBorder: attaPlainOutline(context),
-                              onError: (error) {
-                                if (!context.mounted) return;
-                                showAppSnack(
-                                  context,
-                                  'Не удалось изменить избранное: $error',
-                                  isError: true,
-                                );
-                              },
-                              onOpen: () => Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) =>
-                                      ListingDetailScreen(listingId: item.id),
-                                ),
+                            return Stack(children: [
+                              FavoriteListingCard(
+                                listing: item,
+                                favoritesService: favs,
+                                userId: user.uid,
+                                isSeen: history.hasViewed(item.id),
+                                reviews: reviews,
+                                whiteSurfaceInLightTheme: true,
+                                ordinaryCardShadows: attaPlainShadows(context),
+                                ordinaryCardColor: Colors.white,
+                                ordinaryCardBorder: attaPlainOutline(context),
+                                onError: (error) {
+                                  if (!context.mounted) return;
+                                  showAppSnack(
+                                    context,
+                                    'Не удалось изменить избранное: $error',
+                                    isError: true,
+                                  );
+                                },
+                                onOpen: () =>
+                                    _openFollowedListing(context, item.id),
                               ),
-                            );
+                              Positioned(
+                                  right: 10,
+                                  top: 10,
+                                  child: _FollowedListingUnreadDot(
+                                      listingId: item.id)),
+                            ]);
                           },
                         );
                       },
@@ -706,12 +704,7 @@ class _ViewedListingsTab extends StatelessWidget {
 
         return GridView.builder(
           padding: const EdgeInsets.all(10),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            mainAxisSpacing: 8,
-            crossAxisSpacing: 8,
-            childAspectRatio: 0.72,
-          ),
+          gridDelegate: WebMarketplaceLayout.listingGrid(context),
           itemCount: items.length,
           itemBuilder: (context, index) {
             final item = items[index];
@@ -775,10 +768,17 @@ class _TimewebFavoritesScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<int>(
-      stream: notifications.streamUnreadSavedSearchCount(userId),
+    return StreamBuilder<List<Map<String, dynamic>>>(
+      stream: notifications.streamPersonal(userId),
+      initialData: notifications.peekPersonal(userId),
       builder: (context, unreadSnap) {
-        final hasUnreadSavedSearchMatches = (unreadSnap.data ?? 0) > 0;
+        final unreadRows = (unreadSnap.data ?? const <Map<String, dynamic>>[])
+            .where((row) => row['is_read'] != true)
+            .toList();
+        final hasUnreadSavedSearchMatches =
+            unreadRows.any(notifications.isSavedSearchNotification);
+        final hasUnreadFollowedListings =
+            unreadRows.any(notifications.isFollowedListingNotification);
 
         return Scaffold(
           appBar: AppBar(
@@ -806,7 +806,15 @@ class _TimewebFavoritesScreen extends StatelessWidget {
                   ),
                 ),
                 const Tab(text: 'Просмотренные'),
-                const Tab(text: 'Подписки'),
+                Tab(
+                    child: FittedBox(
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  const Text('Подписки'),
+                  if (hasUnreadFollowedListings) ...[
+                    const SizedBox(width: 6),
+                    const Icon(Icons.brightness_1, size: 8, color: Colors.red),
+                  ],
+                ]))),
               ],
             ),
           ),
@@ -1530,12 +1538,7 @@ class _TimewebSavedSearchesTabState extends State<_TimewebSavedSearchesTab>
                 boxShadows: attaHomeSoftCardShadows(context),
                 darkSurfaceColor: _favoritesDarkSurface,
                 child: ListTile(
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          _SavedSearchResultsScreen(savedSearch: item),
-                    ),
-                  ),
+                  onTap: () => _openSavedSearchResults(context, item),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16),
                   ),
@@ -1544,11 +1547,7 @@ class _TimewebSavedSearchesTabState extends State<_TimewebSavedSearchesTab>
                     item.alertsEnabled ? Icons.favorite : Icons.favorite_border,
                     color: item.alertsEnabled ? Colors.red : null,
                   ),
-                  title: Text(
-                    item.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                  title: _SavedSearchTitle(item: item),
                   subtitle: Text(summary),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -1750,6 +1749,10 @@ class _TimewebViewedListingsTabState extends State<_TimewebViewedListingsTab>
   }
 
   Future<void> _refresh() async {
+    setState(() {
+      _loading = true;
+      _errorText = null;
+    });
     final next = _load(reset: true);
     setState(() {
       _future = next;
@@ -1795,8 +1798,12 @@ class _TimewebViewedListingsTabState extends State<_TimewebViewedListingsTab>
     final seen = <String>{};
     for (final id in ids) {
       if (!seen.add(id)) continue;
-      final listing = await widget.listings.getListingById(id);
-      if (listing != null) items.add(listing);
+      try {
+        final listing = await widget.listings.getListingById(id);
+        if (listing != null) items.add(listing);
+      } on ApiException catch (error) {
+        if (!error.isNotFound) rethrow;
+      }
     }
     return items;
   }
@@ -1858,13 +1865,7 @@ class _TimewebViewedListingsTabState extends State<_TimewebViewedListingsTab>
                 Expanded(
                   child: GridView.builder(
                     padding: const EdgeInsets.all(10),
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      mainAxisSpacing: 8,
-                      crossAxisSpacing: 8,
-                      childAspectRatio: 0.72,
-                    ),
+                    gridDelegate: WebMarketplaceLayout.listingGrid(context),
                     itemCount: items.length,
                     itemBuilder: (context, index) {
                       final item = items[index];
@@ -2064,6 +2065,7 @@ class _TimewebFollowedListingsTabState
   Future<List<Listing>> _resolveListingsForFollowedSellers(
     Map<String, DateTime> followedSinceBySeller,
   ) async {
+    final notifications = context.read<NotificationsService>();
     final items = <Listing>[];
     final seen = <String>{};
     final cached = widget.listings.peekListings(category: 'Все', search: '');
@@ -2084,6 +2086,26 @@ class _TimewebFollowedListingsTabState
         continue;
       }
       if (seen.add(listing.id)) items.add(listing);
+    }
+    await notifications.preload(widget.userId);
+    final alerts = notifications.peekPersonal(widget.userId);
+    for (final alert in alerts.where((row) =>
+        row['is_read'] != true &&
+        notifications.isFollowedListingNotification(row))) {
+      final id = notifications.notificationPayloadId(alert, 'listingId');
+      if (id.isEmpty || seen.contains(id)) {
+        continue;
+      }
+      try {
+        final listing = await widget.listings.getListingById(id);
+        if (listing == null ||
+            !followedSinceBySeller.containsKey(listing.ownerId)) {
+          continue;
+        }
+        if (seen.add(id)) items.add(listing);
+      } on ApiException catch (error) {
+        if (!error.isNotFound) rethrow;
+      }
     }
     items.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return items;
@@ -2137,41 +2159,37 @@ class _TimewebFollowedListingsTabState
                 Expanded(
                   child: GridView.builder(
                     padding: const EdgeInsets.all(10),
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      mainAxisSpacing: 8,
-                      crossAxisSpacing: 8,
-                      childAspectRatio: 0.72,
-                    ),
+                    gridDelegate: WebMarketplaceLayout.listingGrid(context),
                     itemCount: items.length,
                     itemBuilder: (context, index) {
                       final item = items[index];
-                      return FavoriteListingCard(
-                        listing: item,
-                        favoritesService: widget.favs,
-                        userId: widget.userId,
-                        isSeen: widget.history.hasViewed(item.id),
-                        reviews: widget.reviews,
-                        whiteSurfaceInLightTheme: true,
-                        ordinaryCardShadows: attaPlainShadows(context),
-                        ordinaryCardColor: Colors.white,
-                        ordinaryCardBorder: attaPlainOutline(context),
-                        onError: (error) {
-                          if (!context.mounted) return;
-                          showAppSnack(
-                            context,
-                            'Не удалось изменить избранное: $error',
-                            isError: true,
-                          );
-                        },
-                        onOpen: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) =>
-                                ListingDetailScreen(listingId: item.id),
-                          ),
+                      return Stack(children: [
+                        FavoriteListingCard(
+                          listing: item,
+                          favoritesService: widget.favs,
+                          userId: widget.userId,
+                          isSeen: widget.history.hasViewed(item.id),
+                          reviews: widget.reviews,
+                          whiteSurfaceInLightTheme: true,
+                          ordinaryCardShadows: attaPlainShadows(context),
+                          ordinaryCardColor: Colors.white,
+                          ordinaryCardBorder: attaPlainOutline(context),
+                          onError: (error) {
+                            if (!context.mounted) return;
+                            showAppSnack(
+                              context,
+                              'Не удалось изменить избранное: $error',
+                              isError: true,
+                            );
+                          },
+                          onOpen: () => _openFollowedListing(context, item.id),
                         ),
-                      );
+                        Positioned(
+                            right: 10,
+                            top: 10,
+                            child:
+                                _FollowedListingUnreadDot(listingId: item.id)),
+                      ]);
                     },
                   ),
                 ),
@@ -2378,6 +2396,94 @@ class _FavoritePromotionBadges extends StatelessWidget {
   }
 }
 
+void _openSavedSearchResults(BuildContext context, SavedSearch item) {
+  final userId = context.read<AuthService>().currentUser?.uid;
+  if (userId != null) {
+    unawaited(context
+        .read<NotificationsService>()
+        .markMatchingFavoriteNotificationsRead(userId,
+            actionType: 'saved_search', key: 'savedSearchId', value: item.id)
+        .catchError((_) {}));
+  }
+  Navigator.of(context).push(MaterialPageRoute(
+    builder: (_) => _SavedSearchResultsScreen(savedSearch: item),
+  ));
+}
+
+void _openFollowedListing(BuildContext context, String listingId) {
+  final userId = context.read<AuthService>().currentUser?.uid;
+  if (userId != null) {
+    unawaited(context
+        .read<NotificationsService>()
+        .markMatchingFavoriteNotificationsRead(userId,
+            actionType: 'follow_listing', key: 'listingId', value: listingId)
+        .catchError((_) {}));
+  }
+  Navigator.of(context).push(MaterialPageRoute(
+    builder: (_) => ListingDetailScreen(listingId: listingId),
+  ));
+}
+
+class _FollowedListingUnreadDot extends StatelessWidget {
+  const _FollowedListingUnreadDot({required this.listingId});
+
+  final String listingId;
+
+  @override
+  Widget build(BuildContext context) {
+    final notifications = context.read<NotificationsService>();
+    final userId = context.read<AuthService>().currentUser?.uid ?? '';
+    return StreamBuilder<List<Map<String, dynamic>>>(
+      stream: notifications.streamPersonal(userId),
+      initialData: notifications.peekPersonal(userId),
+      builder: (context, snap) {
+        final hasNew = (snap.data ?? const <Map<String, dynamic>>[]).any(
+            (row) =>
+                row['is_read'] != true &&
+                notifications.isFollowedListingNotification(row) &&
+                notifications.notificationPayloadId(row, 'listingId') ==
+                    listingId);
+        return hasNew
+            ? const Icon(Icons.brightness_1, size: 10, color: Colors.red)
+            : const SizedBox.shrink();
+      },
+    );
+  }
+}
+
+class _SavedSearchTitle extends StatelessWidget {
+  const _SavedSearchTitle({required this.item});
+
+  final SavedSearch item;
+
+  @override
+  Widget build(BuildContext context) {
+    final notifications = context.read<NotificationsService>();
+    final userId = context.read<AuthService>().currentUser?.uid ?? '';
+    return StreamBuilder<List<Map<String, dynamic>>>(
+      stream: notifications.streamPersonal(userId),
+      initialData: notifications.peekPersonal(userId),
+      builder: (context, snap) {
+        final hasNew = (snap.data ?? const <Map<String, dynamic>>[]).any(
+            (row) =>
+                row['is_read'] != true &&
+                notifications.isSavedSearchNotification(row) &&
+                notifications.notificationPayloadId(row, 'savedSearchId') ==
+                    item.id);
+        return Row(children: [
+          Expanded(
+              child: Text(item.title,
+                  maxLines: 1, overflow: TextOverflow.ellipsis)),
+          if (hasNew) ...[
+            const SizedBox(width: 6),
+            const Icon(Icons.brightness_1, size: 8, color: Colors.red),
+          ],
+        ]);
+      },
+    );
+  }
+}
+
 class _SavedSearchResultsScreen extends StatelessWidget {
   final SavedSearch savedSearch;
 
@@ -2440,12 +2546,7 @@ class _SavedSearchResultsScreen extends StatelessWidget {
 
                 return GridView.builder(
                   padding: const EdgeInsets.all(10),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    mainAxisSpacing: 8,
-                    crossAxisSpacing: 8,
-                    childAspectRatio: 0.72,
-                  ),
+                  gridDelegate: WebMarketplaceLayout.listingGrid(context),
                   itemCount: items.length,
                   itemBuilder: (context, index) {
                     final item = items[index];

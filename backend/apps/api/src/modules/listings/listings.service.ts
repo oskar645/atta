@@ -18,6 +18,7 @@ import {
 
 import {
   buildListingSearchSql,
+  buildListingSearchRankSql,
   buildListingSearchWhere,
   normalizeOemPartNumber,
 } from '../../common/listing-search';
@@ -139,6 +140,7 @@ type PaidFeedRank = {
 };
 
 type FeedCursorPayload = {
+  searchRank?: number | null;
   bumpRotation?: number;
   promotedAt: string | null;
   sortGroup: number | null;
@@ -397,6 +399,7 @@ const toFeedCursorPayload = (listing: FeedListingLike): FeedCursorPayload => ({
 });
 
 const toRankedFeedCursorPayload = (row: PublicFeedRankRow): FeedCursorPayload => ({
+  searchRank: row.searchRank,
   promotedAt: row.promotedAt?.toISOString() ?? null,
   sortGroup: row.sortGroup,
   sortAt: row.sortAt.toISOString(),
@@ -428,6 +431,8 @@ const parseFeedCursor = (rawCursor?: string): FeedCursorPayload | null => {
     }
 
     return {
+      searchRank: typeof parsed.searchRank === 'number' && Number.isFinite(parsed.searchRank)
+        ? parsed.searchRank : null,
       // Keep BUMP rotation fixed for every page in this feed session.
       bumpRotation: typeof parsed.bumpRotation === 'number' && Number.isFinite(parsed.bumpRotation)
         ? Math.max(0, Math.trunc(parsed.bumpRotation)) : undefined,
@@ -497,6 +502,7 @@ const parseVipListingsCursor = (
 
 type PublicFeedRankRow = {
   id: string;
+  searchRank: number;
   promotedAt: Date | null;
   sortGroup: number;
   sortAt: Date;
@@ -575,7 +581,8 @@ export class ListingsService {
     }
   }
 
-  async recordSearchAttempt(dto: RecordSearchAttemptDto) {
+  async recordSearchAttempt(dto: RecordSearchAttemptDto, userId?: string) {
+    const identityRecorded = Boolean(userId) || dto.identityContextKnown === true;
     const query = dto.query.normalize('NFKC').trim().replace(/\s+/g, ' ').slice(0, 240);
     const normalizedQuery = query
       .toLocaleLowerCase('ru-RU')
@@ -590,8 +597,8 @@ export class ListingsService {
     }
     await this.prisma.searchAttempt.upsert({
       where: { attemptId: dto.attemptId },
-      create: { attemptId: dto.attemptId, query, normalizedQuery, resultCount: dto.resultCount },
-      update: { query, normalizedQuery, resultCount: dto.resultCount, createdAt: new Date() },
+      create: { attemptId: dto.attemptId, userId, identityRecorded, query, normalizedQuery, resultCount: dto.resultCount },
+      update: { userId, identityRecorded, query, normalizedQuery, resultCount: dto.resultCount, createdAt: new Date() },
     });
     if (dto.resultCount > 0 || dto.hasRestrictiveFilters) {
       await this.prisma.zeroResultSearch.deleteMany({
@@ -602,8 +609,8 @@ export class ListingsService {
     }
     await this.prisma.zeroResultSearch.upsert({
       where: { attemptId: dto.attemptId },
-      create: { attemptId: dto.attemptId, query, normalizedQuery },
-      update: { query, normalizedQuery, createdAt: new Date() },
+      create: { attemptId: dto.attemptId, userId, identityRecorded, query, normalizedQuery },
+      update: { userId, identityRecorded, query, normalizedQuery, createdAt: new Date() },
     });
     this.adminDashboardSignal?.changed('searches');
     return { recorded: true };
@@ -773,12 +780,17 @@ export class ListingsService {
       where.ownerId = ownerId;
     }
 
-    if (!ownerMe && ownerId && publicMode === PUBLIC_ARCHIVE_MODE) {
-      return {
-        items: [],
-        nextCursor: null,
-        hasMore: false,
-        allowed_statuses: LISTING_STATUSES,
+    const isPublicArchive = !ownerMe && !!ownerId && publicMode === PUBLIC_ARCHIVE_MODE;
+    if (isPublicArchive) {
+      where.status = { in: [ListingStatus.ARCHIVED, ListingStatus.SOLD] };
+      where.publishedAt = { not: null };
+      where.OR = [
+        { status: ListingStatus.SOLD },
+        { status: ListingStatus.ARCHIVED, moderatedBy: null },
+      ];
+      where.owner = {
+        deletedAt: null,
+        status: UserStatus.ACTIVE,
       };
     } else if (!ownerMe && ownerId) {
       const requestedStatus = status ? listingStatusFromInput(status) : null;
@@ -950,7 +962,20 @@ export class ListingsService {
     const metrics = await getSellerCardMetrics(this.prisma, pageItems.map((listing) => listing.ownerId));
     const enrichedItems = attachSellerCardMetrics(pageItems, metrics);
     return {
-      items: enrichedItems.map((listing) => serializeListing(listing)),
+      items: enrichedItems.map((listing) => {
+        const serialized = serializeListing(listing);
+        if (!isPublicArchive) return serialized;
+        return {
+          id: serialized.id,
+          owner_id: serialized.owner_id,
+          title: serialized.title,
+          price: serialized.price,
+          status: serialized.status,
+          photo_urls: serialized.photo_urls.slice(0, 1),
+          created_at: serialized.created_at,
+          archived_at: serialized.archived_at,
+        };
+      }),
       nextCursor,
       hasMore,
       allowed_statuses: LISTING_STATUSES,
@@ -1275,6 +1300,7 @@ export class ListingsService {
     }
 
     const searchSql = buildListingSearchSql(params.search);
+    const searchRankSql = buildListingSearchRankSql(params.search);
     if (searchSql != null) {
       whereParts.push(searchSql);
     }
@@ -1283,6 +1309,7 @@ export class ListingsService {
     if (params.feedMode === VIP_INTERLEAVE_FEED_MODE) {
       return this.findPublicFeedVipInterleavedRows({
         whereParts,
+        searchRankSql,
         cursor,
         limit: params.limit,
         vipRotation: params.vipRotation,
@@ -1292,6 +1319,7 @@ export class ListingsService {
 
     const rows = await this.prisma.$queryRaw<Array<{
       id: string;
+      search_rank: number | bigint;
       promoted_at: Date | string | null;
       sort_group: number | bigint;
       sort_at: Date | string;
@@ -1301,6 +1329,7 @@ export class ListingsService {
       WITH base AS (
         SELECT
           l."id",
+          ${searchRankSql} AS search_rank,
           l."published_at",
           l."created_at",
           MAX(p."created_at") FILTER (
@@ -1357,6 +1386,7 @@ export class ListingsService {
       ordered AS (
         SELECT
           "id",
+          search_rank,
           promoted_at,
           published_at,
           created_at,
@@ -1378,6 +1408,7 @@ export class ListingsService {
       )
       SELECT
         "id",
+        search_rank,
         promoted_at,
         sort_group,
         sort_at,
@@ -1386,6 +1417,7 @@ export class ListingsService {
       FROM ordered
       WHERE ${cursor}
       ORDER BY
+        search_rank ASC,
         sort_group ASC,
         sort_at DESC,
         created_at DESC,
@@ -1395,6 +1427,7 @@ export class ListingsService {
 
     return rows.map((row) => ({
       id: row.id,
+      searchRank: Number(row.search_rank),
       promotedAt: parseRankRowDate(row.promoted_at),
       sortGroup: Number(row.sort_group),
       sortAt: parseRankRowDate(row.sort_at) ?? new Date(0),
@@ -1405,6 +1438,7 @@ export class ListingsService {
 
   private async findPublicFeedVipInterleavedRows(params: {
     whereParts: Prisma.Sql[];
+    searchRankSql: Prisma.Sql;
     cursor: Prisma.Sql;
     limit: number;
     vipRotation: number;
@@ -1412,6 +1446,7 @@ export class ListingsService {
   }): Promise<PublicFeedRankRow[]> {
     const rows = await this.prisma.$queryRaw<Array<{
       id: string;
+      search_rank: number | bigint;
       promoted_at: Date | string | null;
       sort_group: number | bigint;
       sort_at: Date | string;
@@ -1421,6 +1456,7 @@ export class ListingsService {
       WITH base AS (
         SELECT
           l."id",
+          ${params.searchRankSql} AS search_rank,
           l."published_at",
           l."created_at",
           MAX(p."created_at") FILTER (
@@ -1452,6 +1488,7 @@ export class ListingsService {
       ranked AS (
         SELECT
           ranked_natural."id",
+          ranked_natural.search_rank,
           ranked_natural."published_at",
           ranked_natural."created_at",
           ranked_natural."bump_promoted_at",
@@ -1524,6 +1561,7 @@ export class ListingsService {
       ordered AS (
         SELECT
           "id",
+          search_rank,
           vip_promoted_at AS promoted_at,
           published_at,
           created_at,
@@ -1556,6 +1594,7 @@ export class ListingsService {
       )
       SELECT
         "id",
+        search_rank,
         promoted_at,
         sort_group,
         sort_at,
@@ -1564,6 +1603,7 @@ export class ListingsService {
       FROM ordered
       WHERE ${params.cursor}
       ORDER BY
+        search_rank ASC,
         sort_group ASC,
         sort_at DESC,
         created_at DESC,
@@ -1573,6 +1613,7 @@ export class ListingsService {
 
     return rows.map((row) => ({
       id: row.id,
+      searchRank: Number(row.search_rank),
       promotedAt: parseRankRowDate(row.promoted_at),
       sortGroup: Number(row.sort_group),
       sortAt: parseRankRowDate(row.sort_at) ?? new Date(0),
@@ -1599,7 +1640,7 @@ export class ListingsService {
       return Prisma.sql`TRUE`;
     }
 
-    return Prisma.sql`(
+    const position = Prisma.sql`(
       sort_group > ${cursor.sortGroup}
       OR (
         sort_group = ${cursor.sortGroup}
@@ -1616,6 +1657,11 @@ export class ListingsService {
           )
         )
       )
+    )`;
+    if (cursor.searchRank == null) return position;
+    return Prisma.sql`(
+      search_rank > ${cursor.searchRank}
+      OR (search_rank = ${cursor.searchRank} AND ${position})
     )`;
   }
 

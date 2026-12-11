@@ -650,7 +650,7 @@ class _AdminTicketScreenState extends State<AdminTicketScreen> {
             categoryHint: 'support',
             borderRadius: 0,
             errorLabel: 'Фото недоступно',
-            placeholderLabel: 'Загрузка фото...',
+            listingLoadingPlaceholder: true,
           ),
         ),
       ),

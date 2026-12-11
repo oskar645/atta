@@ -1,6 +1,7 @@
 import 'package:atta/src/features/admin/admin_raffle_screen.dart';
 import 'package:atta/src/services/admin_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -164,13 +165,12 @@ void main() {
     expect(find.textContaining('остаток 200 ₽'), findsOneWidget);
     await tester.tap(find.text('02.10.2026'));
     await tester.pumpAndSettle();
-    expect(find.byType(DatePickerDialog), findsOneWidget);
+    expect(find.byType(CupertinoDatePicker), findsOneWidget);
     expect(find.text('Дата окончания розыгрыша'), findsOneWidget);
     expect(
         tester
-            .widget<DatePickerDialog>(find.byType(DatePickerDialog))
-            .lastDate
-            .year,
+            .widget<CupertinoDatePicker>(find.byType(CupertinoDatePicker))
+            .maximumYear,
         DateTime.now().year + 30);
   });
 

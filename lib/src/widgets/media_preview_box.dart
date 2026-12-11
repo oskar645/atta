@@ -22,6 +22,7 @@ class MediaPreviewBox extends StatelessWidget {
     this.errorIcon = Icons.broken_image_outlined,
     this.alignment = Alignment.center,
     this.backgroundColor,
+    this.listingLoadingPlaceholder = false,
     @visibleForTesting this.debugImageProvider,
   });
 
@@ -38,6 +39,7 @@ class MediaPreviewBox extends StatelessWidget {
   final IconData errorIcon;
   final Alignment alignment;
   final Color? backgroundColor;
+  final bool listingLoadingPlaceholder;
   final ImageProvider? debugImageProvider;
 
   static final LinkedHashSet<String> _renderedUrls = LinkedHashSet<String>();
@@ -127,11 +129,7 @@ class MediaPreviewBox extends StatelessWidget {
                         webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
                         loadingBuilder: (context, child, loadingProgress) {
                           if (loadingProgress == null) return child;
-                          return _fallback(
-                            context,
-                            placeholderLabel ?? 'Загрузка фото...',
-                            icon,
-                          );
+                          return _loadingPlaceholder(context);
                         },
                         errorBuilder: (_, __, ___) {
                           if (kDebugMode) {
@@ -164,11 +162,7 @@ class MediaPreviewBox extends StatelessWidget {
                         },
                         fit: BoxFit.cover,
                         alignment: alignment,
-                        placeholder: (_, __) => _fallback(
-                          context,
-                          placeholderLabel ?? 'Загрузка фото...',
-                          icon,
-                        ),
+                        placeholder: (_, __) => _loadingPlaceholder(context),
                         errorWidget: (_, __, ___) {
                           if (kDebugMode) {
                             debugPrint(
@@ -219,6 +213,16 @@ class MediaPreviewBox extends StatelessWidget {
     );
   }
 
+  Widget _loadingPlaceholder(BuildContext context) {
+    if (!listingLoadingPlaceholder) {
+      return _fallback(context, placeholderLabel ?? 'Загрузка фото...', icon);
+    }
+    return PhotoLoadingPlaceholder(
+      key: const ValueKey('listing_photo_loading_placeholder'),
+      backgroundColor: backgroundColor,
+    );
+  }
+
   Widget _fallback(BuildContext context, String label, IconData iconData) {
     final outline = Theme.of(context).colorScheme.outline;
     return Container(
@@ -257,6 +261,32 @@ class MediaPreviewBox extends StatelessWidget {
           );
         },
       ),
+    );
+  }
+}
+
+class PhotoLoadingPlaceholder extends StatelessWidget {
+  const PhotoLoadingPlaceholder({super.key, this.backgroundColor});
+
+  final Color? backgroundColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final base = backgroundColor ?? scheme.surfaceContainerHighest;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            base,
+            Color.lerp(base, scheme.outlineVariant, 0.30) ?? base,
+            base,
+          ],
+        ),
+      ),
+      child: const SizedBox.expand(),
     );
   }
 }

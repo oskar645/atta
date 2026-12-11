@@ -279,6 +279,7 @@ class NotificationNavigationService {
     }
     switch (actionType) {
       case 'saved_search':
+      case 'follow_listing':
         final listingId = (payload['listingId'] ?? '').toString().trim();
         if (listingId.isNotEmpty) {
           await Navigator.of(context).push(MaterialPageRoute<void>(
@@ -331,6 +332,7 @@ class NotificationNavigationService {
     final actionType = actionTypeForNotification(notification);
     return !_shouldOnlyMarkAsViewed(notification, actionType: actionType) &&
         (actionType == 'saved_search' ||
+            actionType == 'follow_listing' ||
             actionType == 'review_new' ||
             actionType == 'listing_approved' ||
             actionType == 'moderation_approved' ||
@@ -357,6 +359,7 @@ class NotificationNavigationService {
     }
     if (_supportActionTypes.contains(actionType) ||
         actionType == 'saved_search' ||
+        actionType == 'follow_listing' ||
         actionType == 'review_new' ||
         actionType == 'listing_approved' ||
         actionType == 'moderation_approved' ||

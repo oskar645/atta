@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:atta/src/theme/action_button_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -223,6 +224,7 @@ class _AdCard extends StatelessWidget {
               runSpacing: 8,
               children: [
                 FilledButton.tonalIcon(
+                  style: AttaActionButtonColors.tonalStyle(context),
                   onPressed: ad.isVisibleNow
                       ? null
                       : () async {

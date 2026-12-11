@@ -11,6 +11,8 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:atta/src/features/auth/auth_gate.dart';
 import 'package:atta/src/features/auth/legal_document_screen.dart';
 import 'package:atta/src/features/listings/listing_detail_screen.dart';
+import 'package:atta/src/features/home/web_marketplace_layout.dart';
+import 'package:atta/src/theme/action_button_colors.dart';
 import 'package:atta/src/services/admin_service.dart';
 import 'package:atta/src/services/app_badge_service.dart';
 import 'package:atta/src/services/deep_link_service.dart';
@@ -85,6 +87,7 @@ ThemeData buildAttaDarkTheme() {
     useMaterial3: true,
     brightness: Brightness.dark,
     colorScheme: scheme,
+    filledButtonTheme: AttaActionButtonColors.theme(Brightness.dark),
     scaffoldBackgroundColor: surface,
     canvasColor: surface,
     appBarTheme: const AppBarTheme(
@@ -115,6 +118,7 @@ class AttaApp extends StatelessWidget {
     final base = ThemeData(
       useMaterial3: true,
       colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2B2D33)),
+      filledButtonTheme: AttaActionButtonColors.theme(Brightness.light),
       scaffoldBackgroundColor: Colors.white,
       appBarTheme: const AppBarTheme(
         backgroundColor: Colors.white,
@@ -263,7 +267,13 @@ class AttaApp extends StatelessWidget {
               ),
             ),
             navigatorObservers: [attaRouteObserver],
-            home: const SessionPresenceBinder(child: AuthGate()),
+            home: SessionPresenceBinder(
+              child: AuthGate(
+                animateStartup: !kIsWeb &&
+                    (defaultTargetPlatform == TargetPlatform.iOS ||
+                        defaultTargetPlatform == TargetPlatform.android),
+              ),
+            ),
           );
         },
       ),
@@ -312,7 +322,10 @@ class WebAppWidthLimiter extends StatelessWidget {
 
   final Widget child;
 
-  static double _maxWidthFor(double width) {
+  static double _maxWidthFor(double width, Size viewport) {
+    if (WebMarketplaceLayout.supportsWide(viewport)) {
+      return WebMarketplaceLayout.maxContentWidth;
+    }
     if (width < 600) return width;
     if (width < 900) return 720;
     return 800;
@@ -327,7 +340,8 @@ class WebAppWidthLimiter extends StatelessWidget {
       color: theme.colorScheme.surfaceContainerLowest,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final maxWidth = _maxWidthFor(constraints.maxWidth);
+          final maxWidth =
+              _maxWidthFor(constraints.maxWidth, MediaQuery.sizeOf(context));
           return Align(
             alignment: Alignment.topCenter,
             child: ConstrainedBox(

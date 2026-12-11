@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:atta/src/features/profile/seller_public_profile_screen.dart';
+import 'package:atta/src/features/listings/listing_detail_screen.dart';
 import 'package:atta/src/models/listing.dart';
 import 'package:atta/src/services/admin_service.dart';
 import 'package:atta/src/services/auth_service.dart';
@@ -180,7 +181,7 @@ void main() {
     );
   });
 
-  testWidgets('archive tab only shows archived and sold listings',
+  testWidgets('completed tab shows sold and archived listings without opening',
       (tester) async {
     final listings = _FakeSellerListingsService(
       initialItems: <Listing>[
@@ -194,14 +195,21 @@ void main() {
 
     await tester.pumpWidget(_buildApp(listings: listings));
     await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('Архив'));
+    await tester.tap(find.textContaining('Завершённые'));
     await tester.pumpAndSettle();
 
     expect(find.text('Снятое'), findsOneWidget);
     expect(find.text('Проданное'), findsOneWidget);
+    expect(find.text('Продано'), findsOneWidget);
+    expect(find.text('Снято с продажи'), findsOneWidget);
     expect(find.text('Удалённое'), findsNothing);
     expect(find.text('Отклонённое'), findsNothing);
     expect(find.text('На модерации'), findsNothing);
+    await tester.ensureVisible(find.text('Снятое'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Снятое'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ListingDetailScreen), findsNothing);
     expect(
       listings.publicOwnerQueries.any(
         (query) => query['publicMode'] == 'archive',

@@ -15,7 +15,7 @@ test('upload limits preserve every existing route size and multipart bounds', ()
     support: 5 * 1024 * 1024,
   });
   assert.deepEqual(memoryImageUploadOptions(123).limits, {
-    fileSize: 123,
+    fileSize: 124,
     files: 1,
     fields: 10,
     parts: 12,

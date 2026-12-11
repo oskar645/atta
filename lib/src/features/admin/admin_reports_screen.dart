@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:atta/src/theme/action_button_colors.dart';
 import 'package:atta/src/features/listings/listing_detail_screen.dart';
 import 'package:atta/src/features/profile/seller_public_profile_screen.dart';
 import 'package:atta/src/services/auth_service.dart';
@@ -1066,12 +1067,14 @@ class _ReportCard extends StatelessWidget {
               ),
               if (rawStatus == 'open')
                 FilledButton.tonalIcon(
+                  style: AttaActionButtonColors.tonalStyle(context),
                   onPressed: () => _startReview(context),
                   icon: const Icon(Icons.play_arrow_rounded),
                   label: const Text('Начать проверку'),
                 ),
               if (isOpen) ...[
                 FilledButton.tonal(
+                  style: AttaActionButtonColors.tonalStyle(context),
                   onPressed: () => _applyDecision(
                     context,
                     decision: 'no_violation',
@@ -1081,6 +1084,7 @@ class _ReportCard extends StatelessWidget {
                   child: const Text('Нарушений нет'),
                 ),
                 FilledButton.tonal(
+                  style: AttaActionButtonColors.tonalStyle(context),
                   onPressed: () => _applyDecision(
                     context,
                     decision: 'warned',

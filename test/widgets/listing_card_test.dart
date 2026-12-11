@@ -35,6 +35,44 @@ void main() {
     expect(find.text('4.8'), findsOneWidget);
     expect(find.text('(12)'), findsOneWidget);
   });
+
+  testWidgets('seller rating does not follow a reused card position',
+      (tester) async {
+    final reviews = _OwnerRatingsService();
+    Future<void> show(String ownerId) async {
+      final listing = Listing.fromMap(<String, dynamic>{
+        ..._listing().toMap(),
+        'owner_id': ownerId,
+      });
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 220,
+            height: 320,
+            child: ListingCard(
+              listing: listing,
+              isFav: false,
+              isSeen: false,
+              reviews: reviews,
+              onToggleFav: (_) {},
+              onOpen: () {},
+            ),
+          ),
+        ),
+      ));
+      await tester.pump();
+    }
+
+    await show('user-1');
+    expect(find.text('4.8'), findsOneWidget);
+    expect(find.text('(12)'), findsOneWidget);
+
+    await show('user-2');
+    expect(find.text('4.8'), findsNothing);
+    expect(find.text('(12)'), findsNothing);
+    expect(find.text('0.0'), findsOneWidget);
+    expect(find.text('(0)'), findsOneWidget);
+  });
   testWidgets('media preview decodes network image near its rendered size',
       (tester) async {
     await tester.pumpWidget(
@@ -62,6 +100,36 @@ void main() {
     );
     expect(image.memCacheWidth, 600);
     expect(image.memCacheHeight, 300);
+  });
+
+  testWidgets(
+      'listing photo loading uses a clean placeholder only when opted in',
+      (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 200,
+            height: 150,
+            child: MediaPreviewBox(
+              imageUrl: 'https://example.com/listing.jpg',
+              listingLoadingPlaceholder: true,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final image = tester.widget<CachedNetworkImage>(
+      find.byType(CachedNetworkImage),
+    );
+    final placeholder = image.placeholder!(
+      tester.element(find.byType(CachedNetworkImage)),
+      image.imageUrl,
+    );
+    expect(
+        placeholder.key, const ValueKey('listing_photo_loading_placeholder'));
+    expect(find.text('Загрузка фото...'), findsNothing);
   });
 
   testWidgets('listing card uses one cool three-layer outer shadow',
@@ -557,6 +625,15 @@ class _NeverLoadRatingService extends ReviewsService {
   @override
   Stream<Map<String, dynamic>> streamSellerRating(String sellerId) {
     throw StateError('Card must use the supplied rating');
+  }
+}
+
+class _OwnerRatingsService extends ReviewsService {
+  @override
+  Stream<Map<String, dynamic>> streamSellerRating(String sellerId) {
+    return Stream<Map<String, dynamic>>.value(sellerId == 'user-1'
+        ? const <String, dynamic>{'avg': 4.8, 'count': 12}
+        : const <String, dynamic>{'avg': 0.0, 'count': 0});
   }
 }
 

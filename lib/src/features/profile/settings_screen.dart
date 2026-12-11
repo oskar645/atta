@@ -300,7 +300,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final hasRecoveryEmail = recoveryEmail.isNotEmpty &&
         !recoveryEmail.endsWith('@phone.atta.local');
     final hasPhone = user.phone?.trim().isNotEmpty == true;
-    final securityComplete = user.phoneVerified && user.emailVerified;
+    final securityComplete = hasPhone &&
+        user.phoneVerified &&
+        hasRecoveryEmail &&
+        user.emailVerified;
     final securityColor =
         securityComplete ? Colors.green.shade700 : Colors.orange.shade700;
 
@@ -349,11 +352,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             titleColor: securityColor,
             subtitle: !hasPhone
                 ? 'Добавьте номер телефона как способ входа'
-                : !hasRecoveryEmail
-                    ? 'Добавьте email как способ входа'
-                    : user.emailVerified
-                        ? 'Телефон и email подтверждены'
-                        : 'Подтвердите email как способ входа',
+                : !user.phoneVerified
+                    ? 'Подтвердите номер телефона'
+                    : !hasRecoveryEmail
+                        ? 'Добавьте email как способ входа'
+                        : user.emailVerified
+                            ? 'Телефон и email подтверждены'
+                            : 'Подтвердите email как способ входа',
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [

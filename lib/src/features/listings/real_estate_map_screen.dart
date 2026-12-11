@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:atta/src/theme/action_button_colors.dart';
 import 'package:atta/src/models/map_listing.dart';
 import 'package:atta/src/features/listings/listing_detail_screen.dart';
 import 'package:atta/src/services/listings_service.dart';
@@ -436,6 +437,7 @@ class _RealEstateMapScreenState extends State<RealEstateMapScreen> {
               right: 0,
               child: Center(
                   child: FilledButton.tonalIcon(
+                      style: AttaActionButtonColors.tonalStyle(context),
                       onPressed: _loadArea,
                       icon: const Icon(Icons.search),
                       label: const Text('Искать в этой области')))),

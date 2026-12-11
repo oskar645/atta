@@ -12,7 +12,9 @@ export function memoryImageUploadOptions(maxFileSize: number) {
   return {
     storage: require('multer').memoryStorage(),
     limits: {
-      fileSize: maxFileSize,
+      // Busboy treats a file that reaches this limit as truncated. The
+      // controller still rejects sizes above maxFileSize after parsing.
+      fileSize: maxFileSize + 1,
       files: 1,
       fields: MAX_MULTIPART_FIELDS,
       parts: MAX_MULTIPART_FIELDS + 2,

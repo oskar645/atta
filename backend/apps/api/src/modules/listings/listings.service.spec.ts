@@ -4751,23 +4751,14 @@ test('listing detail response includes seller level from owner active listings',
   };
   const service = createService({
     findUnique: async () => listing,
+    groupBy: async () => [{ ownerId: ownerUser.userId, _count: { _all: 30 } }],
     findReviews: async () => Array.from({ length: 15 }, (_, index) => ({
       id: `review-${index}`,
+      sellerId: ownerUser.userId,
       reviewerId: `reviewer-${index}`,
       rating: 5,
       createdAt: new Date('2026-06-19T10:00:00.000Z'),
     })),
-    count: async (args) => {
-      assert.deepEqual(args?.where, {
-        ownerId: ownerUser.userId,
-        status: ListingStatus.APPROVED,
-        publishedAt: {
-          not: null,
-        },
-        deletedAt: null,
-      });
-      return 30;
-    },
   });
 
   const response = await service.findOne('listing-with-seller-level');
@@ -4822,12 +4813,26 @@ test('public owner listing query keeps approved owner listings public-compatible
   });
 });
 
-test('public owner archive mode does not expose archived or sold listings', async () => {
-  let findManyCalled = false;
+test('public owner archive mode returns noninteractive preview fields only', async () => {
+  let findManyArgs: Record<string, any> | undefined;
+  const archived = {
+    ...createApprovedListing('listing-archived', '2026-06-19T10:00:00.000Z'),
+    status: ListingStatus.ARCHIVED,
+    phone: '79281234567',
+    description: 'Private description',
+    rejectionReason: 'Private moderation reason',
+    photos: [{
+      id: 'photo-1',
+      publicUrl: 'https://cdn.example.com/photo.jpg',
+      storageBucket: 'local',
+      storageKey: 'listings/photo.jpg',
+      sortOrder: 0,
+    }],
+  };
   const service = createService({
-    findMany: async () => {
-      findManyCalled = true;
-      return [];
+    findMany: async (args) => {
+      findManyArgs = args as Record<string, any>;
+      return [archived];
     },
   });
 
@@ -4837,8 +4842,22 @@ test('public owner archive mode does not expose archived or sold listings', asyn
     limit: 20,
   });
 
-  assert.equal(findManyCalled, false);
-  assert.deepEqual(response.items, []);
+  assert.equal(findManyArgs?.where?.ownerId, 'owner-2');
+  assert.deepEqual(findManyArgs?.where?.status, {
+    in: [ListingStatus.ARCHIVED, ListingStatus.SOLD],
+  });
+  assert.deepEqual(findManyArgs?.where?.publishedAt, { not: null });
+  assert.deepEqual(findManyArgs?.where?.OR, [
+    { status: ListingStatus.SOLD },
+    { status: ListingStatus.ARCHIVED, moderatedBy: null },
+  ]);
+  assert.equal(response.items.length, 1);
+  assert.deepEqual(Object.keys(response.items[0]!).sort(), [
+    'archived_at', 'created_at', 'id', 'owner_id', 'photo_urls',
+    'price', 'status', 'title',
+  ]);
+  assert.equal(response.items[0]?.status, 'archived');
+  assert.deepEqual(response.items[0]?.photo_urls, ['https://cdn.example.com/photo.jpg']);
   assert.equal(response.hasMore, false);
 });
 
@@ -5053,6 +5072,7 @@ test('listing serialization normalizes duplicated bucket prefix in S3 photo url'
     {
       listing: {
         count: async () => 0,
+        groupBy: async () => [],
         findUnique: async () => ({
           id: 'listing-1',
           ownerId: ownerUser.userId,

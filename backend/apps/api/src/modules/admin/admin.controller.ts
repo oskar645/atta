@@ -22,7 +22,7 @@ import { ArchiveListingDto } from '../listings/dto/archive-listing.dto';
 import { BlockUserDto, UnblockUserDto, UpdateUserBlockDto } from './dto/block-user.dto';
 import { SendAdminSupportMessageDto } from './dto/send-admin-support-message.dto';
 import { SupportService } from '../support/support.service';
-import { AdminAnalyticsPeriodDto } from './dto/admin-marketplace-analytics.dto';
+import { AdminAnalyticsPeriodDto, AdminSearchOccurrencesDto } from './dto/admin-marketplace-analytics.dto';
 
 @Controller('admin')
 @UseGuards(JwtAuthGuard, AdminGuard)
@@ -55,6 +55,15 @@ export class AdminController {
   @Get('analytics/all-searches')
   getAllSearches(@Query() query: AdminAnalyticsPeriodDto) {
     return this.adminService.getAllSearches(query);
+  }
+
+  @Get('analytics/search-occurrences')
+  getSearchOccurrences(@Query() query: AdminSearchOccurrencesDto) {
+    return this.adminService.getSearchOccurrences(
+      query,
+      query.normalizedQuery,
+      query.allSearches === 'true',
+    );
   }
 
   @Get('analytics/repeated-messages')
@@ -214,6 +223,17 @@ export class AdminController {
   @Get('raffle/participants')
   listRaffleParticipants(@Query() query: ListRaffleParticipantsDto) {
     return this.adminService.listRaffleParticipants(query);
+  }
+
+  @Get('raffle/registrations')
+  listRaffleRegistrations(
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('asOf') asOf?: string,
+    @Query('start') start?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.adminService.listRaffleRegistrations({ from, to, asOf, start, limit });
   }
 
   @Get('raffle/tickets')

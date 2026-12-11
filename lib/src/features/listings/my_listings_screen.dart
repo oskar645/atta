@@ -1,3 +1,4 @@
+import '../home/web_marketplace_layout.dart';
 import 'package:atta/src/features/favorites/favorites_screen.dart';
 import 'package:atta/src/features/listings/edit_listing_screen.dart';
 import 'package:atta/src/features/listings/listing_archive_flow.dart';
@@ -949,6 +950,13 @@ class _TimewebMyListingsTabState extends State<_TimewebMyListingsTab>
           );
         }
 
+        final columns = WebMarketplaceLayout.isWide(context) ? 2 : 1;
+        final rowCount = (items.length + columns - 1) ~/ columns;
+        Widget listingTile(int index) => _MyListingTile(
+              listing: items[index],
+              showFavoriteCount: items[index].normalizedStatus == 'approved',
+            );
+
         return AttaRefreshIndicator(
           onRefresh: _refresh,
           child: NotificationListener<ScrollNotification>(
@@ -962,15 +970,23 @@ class _TimewebMyListingsTabState extends State<_TimewebMyListingsTab>
                 12,
                 12 + widget.bottomPadding,
               ),
-              itemCount: items.length + (_isLoadingMore ? 1 : 0),
+              itemCount: rowCount + (_isLoadingMore ? 1 : 0),
               separatorBuilder: (_, __) => const SizedBox(height: 10),
-              itemBuilder: (_, i) {
-                if (i >= items.length) {
-                  return const _LoadMoreFooter();
-                }
-                return _MyListingTile(
-                  listing: items[i],
-                  showFavoriteCount: items[i].normalizedStatus == 'approved',
+              itemBuilder: (_, row) {
+                if (row >= rowCount) return const _LoadMoreFooter();
+                final first = row * columns;
+                if (columns == 1) return listingTile(first);
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: listingTile(first)),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: first + 1 < items.length
+                          ? listingTile(first + 1)
+                          : const SizedBox.shrink(),
+                    ),
+                  ],
                 );
               },
             ),
@@ -1224,6 +1240,7 @@ class _MyListingTile extends StatelessWidget {
                                     width: 92,
                                     height: 69,
                                     borderRadius: 12,
+                                    listingLoadingPlaceholder: true,
                                   )
                                 : Container(
                                     width: 92,

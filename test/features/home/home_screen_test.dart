@@ -18,6 +18,7 @@ import 'package:atta/src/services/listing_history_service.dart';
 import 'package:atta/src/services/listings_service.dart';
 import 'package:atta/src/services/notifications_service.dart';
 import 'package:atta/src/services/reviews_service.dart';
+import 'package:atta/src/services/saved_search_service.dart';
 import 'package:atta/src/services/showcase_service.dart';
 import 'package:atta/src/services/top_banners_service.dart';
 import 'package:atta/src/theme/soft_shadows.dart';
@@ -125,7 +126,7 @@ void main() {
               shadows.single.offset == const Offset(0, 2);
         },
       ),
-      isTrue,
+      isFalse,
     );
     expect(
       tester
@@ -144,7 +145,7 @@ void main() {
                 ) ==
                 true,
           ),
-      isTrue,
+      isFalse,
     );
     expect(
       find.ancestor(
@@ -204,12 +205,79 @@ void main() {
                 decoration.boxShadow?.length == 1 &&
                 decoration.boxShadow?.first.color == const Color(0x40547CA5),
           ),
-      isTrue,
+      isFalse,
     );
     final darkHomeScaffold =
         tester.widget<Scaffold>(find.byType(Scaffold).first);
     expect(darkHomeScaffold.backgroundColor, const Color(0xFF080C12));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('home suggestion opens matching category results on one tap',
+      (tester) async {
+    final listings = _FakeListingsService(
+      onGetListingsPage: (request) async {
+        if (request.search == 'той' || request.search == 'Toyota Camry') {
+          return ListingsFeedPage(
+            items: <Listing>[
+              _listing(
+                id: 'toyota-camry',
+                title: 'Toyota Camry',
+                category: 'Авто',
+              ),
+            ],
+            hasMore: false,
+          );
+        }
+        return const ListingsFeedPage(items: <Listing>[], hasMore: false);
+      },
+    );
+    await tester.pumpWidget(_buildHomeTestApp(listings: listings));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('home_search_field')));
+    await tester.pumpAndSettle();
+    expect(
+        find.byKey(const ValueKey('home_suggestions_field')), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('home_suggestions_field')),
+      'той',
+    );
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Toyota Camry').last);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('home_suggestions_field')), findsNothing);
+    expect(find.text('Результаты поиска'), findsOneWidget);
+    expect(listings.requests.last.search, 'Toyota Camry');
+    expect(listings.requests.last.category, 'Авто');
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Результаты поиска'), findsNothing);
+    expect(
+      tester
+          .widget<TextField>(
+            find.byKey(const ValueKey('home_search_field')),
+          )
+          .controller
+          ?.text,
+      isEmpty,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('home_search_field')));
+    await tester.pumpAndSettle();
+    expect(find.text('Недавние поиски'), findsOneWidget);
+    expect(find.text('Toyota Camry'), findsOneWidget);
+    await tester.tap(find.text('Toyota Camry'));
+    await tester.pumpAndSettle();
+    expect(find.text('Результаты поиска'), findsOneWidget);
+    expect(listings.requests.last.search, 'Toyota Camry');
+    expect(listings.requests.last.category, 'Авто');
+    await tester.pump(const Duration(milliseconds: 1100));
+    expect(listings.recordedSearches, ['Toyota Camry', 'Toyota Camry']);
   });
 
   testWidgets('home filters use soft surfaces without decorative outlines',
@@ -263,6 +331,19 @@ void main() {
       expect(field.decoration?.border, InputBorder.none);
       expect(field.decoration?.enabledBorder, InputBorder.none);
     }
+    await tester.tap(find.text('Все категории'));
+    await tester.pumpAndSettle();
+    final autoOption = find.widgetWithText(ListTile, 'Авто');
+    expect(
+      find.descendant(
+        of: autoOption,
+        matching: find.byIcon(Icons.directions_car_rounded),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(autoOption);
+    await tester.pumpAndSettle();
+    expect(find.text('Авто'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -359,7 +440,7 @@ void main() {
                 ) ==
                 true,
           ),
-      isTrue,
+      isFalse,
     );
 
     await tester.pumpWidget(
@@ -396,7 +477,7 @@ void main() {
                 decoration.boxShadow?.length == 1 &&
                 decoration.boxShadow?.first.color == const Color(0x40547CA5),
           ),
-      isTrue,
+      isFalse,
     );
   });
 
@@ -1638,6 +1719,54 @@ void main() {
   );
 
   testWidgets(
+    'showcase opens before click tracking completes and ignores repeated taps',
+    (tester) async {
+      final clickCompleter = Completer<void>();
+      final showcase = _FakeShowcaseService(
+        onRecordClick: (_) => clickCompleter.future,
+      );
+      await tester.pumpWidget(
+        _buildHomeTestApp(
+          listings: _FakeListingsService(
+            onGetListingsPage: (request) async => ListingsFeedPage(
+              items: <Listing>[_listing(id: 'listing-1', title: 'Товар 1')],
+              hasMore: false,
+              nextCursor: null,
+            ),
+          ),
+          showcase: showcase,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final card = find.byKey(const ValueKey('home_showcase_card:0'));
+      final onTap = tester
+          .widget<InkWell>(
+            find.descendant(of: card, matching: find.byType(InkWell)),
+          )
+          .onTap!;
+      onTap();
+      onTap();
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ShowcasePreviewScreen), findsOneWidget);
+      expect(showcase.recordClickCalls, 1);
+      expect(clickCompleter.isCompleted, isFalse);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byType(ShowcasePreviewScreen), findsNothing);
+
+      await tester.tap(card);
+      await tester.pumpAndSettle();
+      expect(find.byType(ShowcasePreviewScreen), findsOneWidget);
+      expect(showcase.recordClickCalls, 2);
+
+      clickCompleter.complete();
+    },
+  );
+
+  testWidgets(
     'home feed keeps category and search on loadMore',
     (tester) async {
       final listings = _FakeListingsService(
@@ -1812,7 +1941,7 @@ void main() {
                   decoration.boxShadow?.length == 1 &&
                   decoration.boxShadow?.first.color == const Color(0x24547CA5),
             ),
-        isTrue,
+        isFalse,
       );
 
       await tester.tap(subcategoryChip);
@@ -1854,7 +1983,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(listings.requests.last.category, 'Все');
-      expect(listings.requests.last.search, 'самсунг');
+      expect(listings.requests.last.search, isEmpty);
       expect(listings.requests.last.filters?.category, 'Все');
       expect(listings.requests.last.filters?.subcategory, 'Все');
       expect(listings.requests.last.filters?.location, 'Москва');
@@ -2053,6 +2182,7 @@ void main() {
     final context = tester.element(find.byType(HomeScreen));
     final surface = Theme.of(context).colorScheme.surface;
     expect(tester.widget<AppBar>(find.byType(AppBar)).backgroundColor, surface);
+    expect(find.bySemanticsLabel('ATTA'), findsOneWidget);
 
     final circularActionSurfaces = tester
         .widgetList<DecoratedBox>(
@@ -2496,27 +2626,6 @@ void main() {
       expect(find.byType(FeedAdBanner), findsOneWidget);
       expect(feedAds.maxActiveSubscriptions, 1);
 
-      await tester.enterText(find.byType(TextField), 'обновить');
-      await tester.pump();
-
-      // Search is intentionally debounced: keep the current feed and its ad
-      // visible until the 400 ms debounce starts the replacement request.
-      expect(find.byType(FeedAdBanner), findsOneWidget);
-      expect(feedAds.activeSubscriptions, 1);
-
-      await tester.pump(const Duration(milliseconds: 400));
-
-      expect(find.byType(FeedAdBanner), findsNothing);
-      expect(feedAds.activeSubscriptions, 0);
-
-      await tester.pump(const Duration(milliseconds: 40));
-      await tester.pump(const Duration(milliseconds: 300));
-
-      expect(pageLoadCount, greaterThanOrEqualTo(2));
-      expect(find.byType(FeedAdBanner), findsOneWidget);
-      expect(feedAds.streamCreateCalls, greaterThanOrEqualTo(2));
-      expect(feedAds.maxActiveSubscriptions, 1);
-
       final refreshTarget = pageLoadCount + 1;
       for (var index = 0; index < 3; index += 1) {
         await tester.drag(find.byType(CustomScrollView), const Offset(0, 800));
@@ -2526,6 +2635,7 @@ void main() {
 
       expect(pageLoadCount, greaterThanOrEqualTo(refreshTarget));
       expect(find.byType(FeedAdBanner), findsOneWidget);
+      expect(feedAds.streamCreateCalls, greaterThanOrEqualTo(2));
       expect(feedAds.maxActiveSubscriptions, 1);
     },
   );
@@ -2696,6 +2806,7 @@ Widget _buildHomeTestApp({
       Provider<ShowcaseService>.value(
           value: showcase ?? _FakeShowcaseService()),
       Provider<ReviewsService>.value(value: _FakeReviewsService()),
+      Provider<SavedSearchService>.value(value: SavedSearchService()),
       Provider<NotificationsService>.value(value: _FakeNotificationsService()),
       ChangeNotifierProvider<ListingHistoryService>.value(
         value: ListingHistoryService(),
@@ -2856,6 +2967,17 @@ class _FakeListingsService extends ListingsService {
       onGetVipListingsPage;
   final List<_PageRequest> requests = <_PageRequest>[];
   final List<_VipPageRequest> vipRequests = <_VipPageRequest>[];
+  final List<String> recordedSearches = <String>[];
+
+  @override
+  Future<void> recordSearchAttempt({
+    required String attemptId,
+    required String query,
+    required int resultCount,
+    required bool hasRestrictiveFilters,
+  }) async {
+    recordedSearches.add(query);
+  }
 
   @override
   Future<ListingsFeedPage> getListingsPage({
@@ -3200,6 +3322,7 @@ class _FakeShowcaseService extends ShowcaseService {
   _FakeShowcaseService({
     List<ShowcaseItem>? items,
     this.onGetHomeShowcase,
+    this.onRecordClick,
   }) : _items = items ??
             <ShowcaseItem>[
               for (var index = 0; index < 3; index++)
@@ -3211,7 +3334,9 @@ class _FakeShowcaseService extends ShowcaseService {
             ];
 
   int homeShowcaseCalls = 0;
+  int recordClickCalls = 0;
   final Future<List<ShowcaseItem>> Function(int callCount)? onGetHomeShowcase;
+  final Future<void> Function(String promotionId)? onRecordClick;
   final List<ShowcaseItem> _items;
 
   @override
@@ -3258,7 +3383,10 @@ class _FakeShowcaseService extends ShowcaseService {
   Future<void> recordImpression(String promotionId) async {}
 
   @override
-  Future<void> recordClick(String promotionId) async {}
+  Future<void> recordClick(String promotionId) async {
+    recordClickCalls += 1;
+    await onRecordClick?.call(promotionId);
+  }
 }
 
 class _FakeReviewsService extends ReviewsService {

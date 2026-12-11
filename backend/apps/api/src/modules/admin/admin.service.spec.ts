@@ -252,6 +252,36 @@ test('moderation list preserves eligible database page and total', async () => {
   );
 });
 
+test('recent moderation history sorts all listing statuses by last update', async () => {
+  let capturedOrderBy: unknown;
+  let capturedWhere: unknown;
+  const service = new AdminService(
+    {
+      listing: {
+        findMany: async (args: Record<string, unknown>) => {
+          capturedOrderBy = args.orderBy;
+          capturedWhere = args.where;
+          return [];
+        },
+        count: async () => 0,
+      },
+      $queryRaw: async () => [{ count: BigInt(0) }],
+    } as any,
+    {} as any,
+    {} as any,
+    {} as any,
+    {} as any,
+    {} as any,
+    undefined,
+    {} as any,
+  );
+
+  await service.listListings({ status: 'recent' });
+
+  assert.deepEqual(capturedOrderBy, [{ updatedAt: 'desc' }, { id: 'desc' }]);
+  assert.deepEqual(capturedWhere, { deletedAt: null });
+});
+
 test('users list excludes soft-deleted users', async () => {
   let capturedWhere: Record<string, unknown> | undefined;
 

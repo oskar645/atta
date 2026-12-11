@@ -25,6 +25,7 @@ import 'package:atta/src/widgets/media_preview_box.dart';
 import 'package:atta/src/widgets/presence_badge.dart';
 import 'package:atta/src/widgets/remote_avatar.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -545,6 +546,13 @@ class _ChatScreenState extends State<ChatScreen> with RouteAware {
                 leading: const Icon(Icons.reply, size: 21),
                 title: const Text('Ответить'),
                 onTap: () => Navigator.pop(ctx, 'reply')),
+          if (!m.deletedForEveryone && m.hasText)
+            ListTile(
+              dense: true,
+              leading: const Icon(Icons.content_copy_rounded, size: 21),
+              title: const Text('Скопировать'),
+              onTap: () => Navigator.pop(ctx, 'copy'),
+            ),
           if (mine && withinWindow && m.type == 'text' && !m.deletedForEveryone)
             ListTile(
                 dense: true,
@@ -568,6 +576,17 @@ class _ChatScreenState extends State<ChatScreen> with RouteAware {
       ),
     );
     if (action == null || !mounted) return;
+    if (action == 'copy') {
+      try {
+        await Clipboard.setData(ClipboardData(text: m.text));
+      } on PlatformException {
+        if (mounted) {
+          showAppSnack(context, 'Не удалось скопировать сообщение',
+              isError: true);
+        }
+      }
+      return;
+    }
     try {
       if (action == 'reply') {
         setState(() {
@@ -730,7 +749,7 @@ class _ChatScreenState extends State<ChatScreen> with RouteAware {
                       borderRadius: 0,
                       emptyLabel: 'Нет фото',
                       errorLabel: 'Фото недоступно',
-                      placeholderLabel: 'Загрузка фото...',
+                      listingLoadingPlaceholder: true,
                     ),
             ),
             const SizedBox(width: 10),
@@ -948,9 +967,8 @@ class _ChatScreenState extends State<ChatScreen> with RouteAware {
                       otherId,
                       initialName: otherName,
                       initialAvatar: otherAvatar,
-                      initialListingId: otherId == chatRow.sellerId
-                          ? chatRow.listingId
-                          : '',
+                      initialListingId:
+                          otherId == chatRow.sellerId ? chatRow.listingId : '',
                     ),
                   ),
                   Expanded(
@@ -1019,7 +1037,8 @@ class _ChatScreenState extends State<ChatScreen> with RouteAware {
                                   ? _dayDivider(m.createdAt)
                                   : null,
                               chatSvc: chatSvc,
-                              onDeleteMessage: () => _openMessageActions(m),
+                              onOpenMessageActions: () =>
+                                  _openMessageActions(m),
                               onOpenImage: _openImageFullScreen,
                               formatMessageTime: _formatMessageTime,
                               onRetryMessage: () async {
@@ -1190,6 +1209,10 @@ class _ChatScreenState extends State<ChatScreen> with RouteAware {
                               Expanded(
                                 child: TextField(
                                   controller: _text,
+                                  contextMenuBuilder: (_, editableTextState) =>
+                                      AdaptiveTextSelectionToolbar.editableText(
+                                    editableTextState: editableTextState,
+                                  ),
                                   textCapitalization:
                                       TextCapitalization.sentences,
                                   decoration: InputDecoration(
@@ -1265,7 +1288,7 @@ class _ChatMessageListItem extends StatelessWidget {
     required this.showDayDivider,
     required this.dayDivider,
     required this.chatSvc,
-    required this.onDeleteMessage,
+    required this.onOpenMessageActions,
     required this.onOpenImage,
     required this.formatMessageTime,
     required this.onRetryMessage,
@@ -1282,7 +1305,7 @@ class _ChatMessageListItem extends StatelessWidget {
   final bool showDayDivider;
   final Widget? dayDivider;
   final ChatService chatSvc;
-  final VoidCallback onDeleteMessage;
+  final VoidCallback onOpenMessageActions;
   final ValueChanged<String> onOpenImage;
   final String Function(DateTime value) formatMessageTime;
   final Future<void> Function() onRetryMessage;
@@ -1316,7 +1339,7 @@ class _ChatMessageListItem extends StatelessWidget {
             return Align(
               alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
               child: GestureDetector(
-                onLongPress: onDeleteMessage,
+                onLongPress: onOpenMessageActions,
                 child: Row(
                   key: ValueKey<String>('row-${message.stableKey}'),
                   mainAxisAlignment:
@@ -1647,7 +1670,7 @@ class _ListingMessagePreviewState extends State<_ListingMessagePreview> {
                   : CachedNetworkImage(
                       imageUrl: photoUrl,
                       fit: BoxFit.cover,
-                      placeholder: (_, __) => _photoFallback(context),
+                      placeholder: (_, __) => const PhotoLoadingPlaceholder(),
                       errorWidget: (_, __, ___) => _photoFallback(context),
                     ),
             ),
@@ -1878,15 +1901,15 @@ class _ResolvedMessageImageState extends State<_ResolvedMessageImage> {
     return widget.chatSvc.resolveMessageImageUrl(value);
   }
 
-  Widget _imageFallback([String message = 'Фото недоступно']) {
+  Widget _imageFallback() {
     return Container(
       width: 248,
       height: 180,
       color: Colors.black12,
       alignment: Alignment.center,
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Text(
-        message,
+      child: const Text(
+        'Фото недоступно',
         textAlign: TextAlign.center,
       ),
     );
@@ -1927,7 +1950,14 @@ class _ResolvedMessageImageState extends State<_ResolvedMessageImage> {
         final resolvedUrl = (snap.data ?? rawImageUrl).trim();
         if (_resolvedUrlFuture != null &&
             snap.connectionState != ConnectionState.done) {
-          return _imageFallback('Загрузка фото...');
+          return ConstrainedBox(
+            constraints:
+                const BoxConstraints(maxWidth: maxWidth, maxHeight: maxHeight),
+            child: const AspectRatio(
+              aspectRatio: 1,
+              child: PhotoLoadingPlaceholder(),
+            ),
+          );
         }
         if (resolvedUrl.isEmpty) {
           return _imageFallback();
@@ -1942,7 +1972,7 @@ class _ResolvedMessageImageState extends State<_ResolvedMessageImage> {
               child: CachedNetworkImage(
                 imageUrl: resolvedUrl,
                 fit: BoxFit.cover,
-                placeholder: (_, __) => _imageFallback('Загрузка фото...'),
+                placeholder: (_, __) => const PhotoLoadingPlaceholder(),
                 errorWidget: (_, __, ___) => _imageFallback(),
               ),
             ),

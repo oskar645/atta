@@ -1,6 +1,6 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
-import 'package:atta/src/theme/soft_shadows.dart';
 import 'package:flutter/material.dart';
 
 class ColdStartVpnBanner extends StatefulWidget {
@@ -74,7 +74,7 @@ class _ColdStartVpnBannerState extends State<ColdStartVpnBanner>
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final isLight = Theme.of(context).brightness == Brightness.light;
 
     return SlideTransition(
       position: Tween<Offset>(
@@ -84,64 +84,70 @@ class _ColdStartVpnBannerState extends State<ColdStartVpnBanner>
       child: IgnorePointer(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 2),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: Theme.of(context).brightness == Brightness.light
-                  ? Colors.white
-                  : colors.surfaceContainerLow,
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: attaCoolSoftCardShadows(context),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 10,
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 34,
-                    height: 34,
-                    decoration: BoxDecoration(
-                      color: colors.primaryContainer,
-                      shape: BoxShape.circle,
-                    ),
-                    alignment: Alignment.center,
-                    child: Icon(
-                      Icons.wifi_outlined,
-                      size: 19,
-                      color: colors.onPrimaryContainer,
-                    ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: BackdropFilter(
+              filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: isLight
+                      ? const Color(0xFF080D14).withValues(alpha: 0.50)
+                      : const Color(0xFF05080D).withValues(alpha: 0.30),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color:
+                        Colors.white.withValues(alpha: isLight ? 0.24 : 0.18),
+                    width: 0.8,
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          'ATTA лучше работает без VPN',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context)
-                              .textTheme
-                              .titleSmall
-                              ?.copyWith(fontWeight: FontWeight.w700),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Если есть проблемы с загрузкой, отключите VPN',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context)
-                              .textTheme
-                              .bodySmall
-                              ?.copyWith(color: colors.onSurfaceVariant),
-                        ),
-                      ],
-                    ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 4,
                   ),
-                ],
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.wifi_rounded,
+                        size: 22,
+                        color: Colors.white,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'ATTA лучше работает без VPN',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleSmall
+                                  ?.copyWith(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                            ),
+                            const SizedBox(height: 1),
+                            Text(
+                              'Если есть проблемы с загрузкой, отключите VPN',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(
+                                      color:
+                                          Colors.white.withValues(alpha: 0.86)),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),

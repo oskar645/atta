@@ -1,4 +1,6 @@
+import '../home/web_marketplace_layout.dart';
 import 'dart:async';
+import 'package:atta/src/theme/action_button_colors.dart';
 import 'package:uuid/uuid.dart';
 import 'package:atta/src/services/usage_analytics_service.dart';
 
@@ -803,6 +805,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
             const SizedBox(width: 10),
             Expanded(
               child: FilledButton.tonalIcon(
+                style: AttaActionButtonColors.tonalStyle(context),
                 onPressed: (!canContact || listing.ownerId == myUid)
                     ? isGuest
                         ? () => _openLoginScreen()
@@ -982,6 +985,17 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                 : listing.ownerName.trim();
             const sellerAvatar = '';
 
+            final wideDetail = WebMarketplaceLayout.isWide(context);
+            final contactActions = _buildBottomActions(
+              context: context,
+              canContact: canContact,
+              status: status,
+              listing: listing,
+              myUid: myUid,
+              chats: chats,
+              sellerName: sellerName,
+              sellerAvatar: sellerAvatar,
+            );
             return Scaffold(
               backgroundColor: attaOptimizedPageBackground(context),
               appBar: AppBar(
@@ -1110,605 +1124,667 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                   ),
                 ],
               ),
-              bottomNavigationBar: _buildBottomActions(
-                context: context,
-                canContact: canContact,
-                status: status,
-                listing: listing,
-                myUid: myUid,
-                chats: chats,
-                sellerName: sellerName,
-                sellerAvatar: sellerAvatar,
-              ),
-              body: ListView(
-                key: const ValueKey('listing_detail_body'),
-                controller: _scrollController,
-                physics:
-                    _listingDetailScrollPhysics(Theme.of(context).platform),
-                padding: const EdgeInsets.fromLTRB(12, 3, 12, 20),
+              bottomNavigationBar: wideDetail ? null : contactActions,
+              body: Stack(
                 children: [
-                  if (status != 'approved')
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(14),
-                        color: _statusColor(context, status)
-                            .withValues(alpha: 0.12),
-                        border: Border.all(
-                            color: _statusColor(context, status)
-                                .withValues(alpha: 0.35)),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(_statusIcon(status),
-                              color: _statusColor(context, status)),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              '${_statusTitle(status)}${status == 'pending' ? ' — проверяем объявление' : ''}',
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.w800),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  if (status != 'approved' &&
-                      status != 'pending' &&
-                      listing.archiveNote.trim().isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(14),
-                        color: Theme.of(context)
-                            .colorScheme
-                            .surfaceContainerHighest,
-                        border: Border.all(
-                          color: Theme.of(context).colorScheme.outlineVariant,
-                        ),
-                      ),
-                      child: Text(
-                        listing.archiveNote,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                  ],
-                  if (status == 'rejected' &&
-                      rejectionReason.isNotEmpty &&
-                      (isOwner || isAdmin)) ...[
-                    const SizedBox(height: 10),
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(14),
-                        color: Colors.red.withValues(alpha: 0.08),
-                        border: Border.all(
-                            color: Colors.red.withValues(alpha: 0.25)),
-                      ),
-                      child: Text(
-                        'Причина отклонения: $rejectionReason',
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                  ],
-                  if (status != 'approved') const SizedBox(height: 12),
-                  _Photos(photoUrls: listing.photoUrls, video: listing.video),
-                  const SizedBox(
-                    key: ValueKey('listing_detail_photo_bottom_gap'),
-                    height: 10,
-                  ),
-                  Text(
-                    listing.title,
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: ListingPriceRow(
-                      listing: listing,
-                      style: const TextStyle(
-                          fontSize: 26, fontWeight: FontWeight.w800),
-                    ),
-                  ),
-                  if (listing.hasVipPromotion) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      'VIP-объявление',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: vipBorderColor(context),
-                      ),
-                    ),
-                  ],
-                  if (listing.primaryActivePromotion != null) ...[
-                    const SizedBox(height: 10),
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(14),
-                        color: Colors.blue.withValues(alpha: 0.08),
-                        border: Border.all(
-                          color: Colors.blue.withValues(alpha: 0.24),
-                        ),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Активно: ${_promotionTitle(listing)}',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          if (listing.primaryActivePromotion?.endsAt !=
-                              null) ...[
-                            const SizedBox(height: 4),
-                            Text(
-                              'Действует до: ${_formatExactTime(listing.primaryActivePromotion!.endsAt)} ${listing.primaryActivePromotion!.endsAt!.day.toString().padLeft(2, '0')}.${listing.primaryActivePromotion!.endsAt!.month.toString().padLeft(2, '0')}',
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ],
-                  if (listing.car?.mileageKm != null) ...[
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        Icon(Icons.speed_outlined,
-                            size: 18,
-                            color: Theme.of(context).colorScheme.outline),
-                        const SizedBox(width: 6),
-                        Text(
-                          'Пробег: ${listing.car!.mileageKm} км',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            color: Theme.of(context).colorScheme.onSurface,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                  if ((listing.clothesSize ?? '').trim().isNotEmpty) ...[
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        Icon(Icons.straighten_outlined,
-                            size: 18,
-                            color: Theme.of(context).colorScheme.outline),
-                        const SizedBox(width: 6),
-                        Text(
-                          'Размер: ${listing.clothesSize!.trim()}',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            color: Theme.of(context).colorScheme.onSurface,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                  const SizedBox(height: 10),
-                  if (isOwner) ...[
-                    FutureBuilder<dynamic>(
-                      future: _walletFuture,
-                      builder: (context, walletSnap) {
-                        final walletService = context.read<WalletService>();
-                        final cachedWallet = walletService.cachedWallet;
-                        final wallet = walletSnap.data ?? cachedWallet;
-                        final balance = wallet?.balance;
-                        final canShowSellFaster =
-                            listing.normalizedStatus == 'approved';
-                        final canArchive =
-                            listing.normalizedStatus == 'approved';
-                        const ownerSecondaryLabel = 'Снять с публикации';
-                        final showOwnerSecondaryAction = canArchive;
-                        final walletError =
-                            walletSnap.hasError && cachedWallet == null;
-                        return Container(
-                          padding: const EdgeInsets.all(14),
+                  ListView(
+                    key: const ValueKey('listing_detail_body'),
+                    controller: _scrollController,
+                    physics:
+                        _listingDetailScrollPhysics(Theme.of(context).platform),
+                    padding: const EdgeInsets.fromLTRB(12, 3, 12, 20),
+                    children: [
+                      if (status != 'approved')
+                        Container(
+                          padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(16),
-                            color: Theme.of(context).colorScheme.surface,
+                            borderRadius: BorderRadius.circular(14),
+                            color: _statusColor(context, status)
+                                .withValues(alpha: 0.12),
+                            border: Border.all(
+                                color: _statusColor(context, status)
+                                    .withValues(alpha: 0.35)),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(_statusIcon(status),
+                                  color: _statusColor(context, status)),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  '${_statusTitle(status)}${status == 'pending' ? ' — проверяем объявление' : ''}',
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w800),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      if (status != 'approved' &&
+                          status != 'pending' &&
+                          listing.archiveNote.trim().isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(14),
+                            color: Theme.of(context)
+                                .colorScheme
+                                .surfaceContainerHighest,
                             border: Border.all(
                               color:
                                   Theme.of(context).colorScheme.outlineVariant,
                             ),
                           ),
+                          child: Text(
+                            listing.archiveNote,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                      ],
+                      if (status == 'rejected' &&
+                          rejectionReason.isNotEmpty &&
+                          (isOwner || isAdmin)) ...[
+                        const SizedBox(height: 10),
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(14),
+                            color: Colors.red.withValues(alpha: 0.08),
+                            border: Border.all(
+                                color: Colors.red.withValues(alpha: 0.25)),
+                          ),
+                          child: Text(
+                            'Причина отклонения: $rejectionReason',
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                      ],
+                      if (status != 'approved') const SizedBox(height: 12),
+                      WebMarketplaceColumns(
+                        secondaryWidth: 360,
+                        primary: [
+                          _Photos(
+                              photoUrls: listing.photoUrls,
+                              video: listing.video),
+                          const SizedBox(
+                            key: ValueKey('listing_detail_photo_bottom_gap'),
+                            height: 10,
+                          ),
+                        ],
+                        secondary: [
+                          Text(
+                            listing.title,
+                            style: const TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: ListingPriceRow(
+                              listing: listing,
+                              style: const TextStyle(
+                                  fontSize: 26, fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                          if (wideDetail) ...[
+                            const SizedBox(height: 16),
+                            contactActions,
+                          ],
+                        ],
+                      ),
+                      if (listing.hasVipPromotion) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          'VIP-объявление',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: vipBorderColor(context),
+                          ),
+                        ),
+                      ],
+                      if (listing.primaryActivePromotion != null) ...[
+                        const SizedBox(height: 10),
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(14),
+                            color: Colors.blue.withValues(alpha: 0.08),
+                            border: Border.all(
+                              color: Colors.blue.withValues(alpha: 0.24),
+                            ),
+                          ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
-                                children: [
-                                  const Expanded(
-                                    child: Text(
-                                      'Управление объявлением',
-                                      style: TextStyle(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    ),
-                                  ),
-                                  if (listing.hasShowcasePromotion)
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 4,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color:
-                                            Colors.blue.withValues(alpha: 0.10),
-                                        borderRadius:
-                                            BorderRadius.circular(999),
-                                      ),
-                                      child: const Text(
-                                        'Витрина',
-                                        style: TextStyle(
-                                          color: Colors.blue,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                              const SizedBox(height: 12),
-                              SizedBox(
-                                width: double.infinity,
-                                child: canShowSellFaster
-                                    ? FilledButton.icon(
-                                        onPressed: () async {
-                                          final updated =
-                                              await Navigator.of(context)
-                                                  .push<bool>(
-                                            MaterialPageRoute(
-                                              builder: (_) => SellFasterScreen(
-                                                listing: listing,
-                                              ),
-                                            ),
-                                          );
-                                          if (updated == true && mounted) {
-                                            setState(() {
-                                              _walletFuture = context
-                                                  .read<WalletService>()
-                                                  .getWallet();
-                                              _listingFuture = context
-                                                  .read<ListingsService>()
-                                                  .getListingById(
-                                                    widget.listingId,
-                                                  );
-                                            });
-                                          }
-                                        },
-                                        icon: const Icon(Icons.bolt_outlined),
-                                        label: const Text('Продать быстрее'),
-                                      )
-                                    : const SizedBox.shrink(),
-                              ),
-                              if (canShowSellFaster) const SizedBox(height: 10),
-                              if (canEdit || canResubmit) ...[
-                                Row(
-                                  children: [
-                                    if (canEdit)
-                                      Expanded(
-                                        child: OutlinedButton.icon(
-                                          onPressed: () {
-                                            Navigator.of(context).push(
-                                              MaterialPageRoute(
-                                                builder: (_) =>
-                                                    EditListingScreen(
-                                                  listingId: listing.id,
-                                                ),
-                                              ),
-                                            );
-                                          },
-                                          icon: const Icon(Icons.edit_outlined),
-                                          label: const Text(
-                                            'Редактировать',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ),
-                                      ),
-                                    if (canEdit && canResubmit)
-                                      const SizedBox(width: 10),
-                                    if (canResubmit)
-                                      Expanded(
-                                        child: OutlinedButton.icon(
-                                          onPressed: () =>
-                                              _resubmitListing(listing),
-                                          icon: const Icon(
-                                            Icons.publish_outlined,
-                                          ),
-                                          label: Text(
-                                            _ownerResubmitLabel(listing),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                                const SizedBox(height: 10),
-                              ],
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: OutlinedButton(
-                                      onPressed: () {
-                                        Navigator.of(context).push(
-                                          MaterialPageRoute(
-                                            builder: (_) => ListingStatsScreen(
-                                              listingId: listing.id,
-                                              initialFavoriteCount:
-                                                  listing.favoriteCount,
-                                            ),
-                                          ),
-                                        );
-                                      },
-                                      child: const Text('Статистика'),
-                                    ),
-                                  ),
-                                  if (showOwnerSecondaryAction) ...[
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: OutlinedButton(
-                                        onPressed: () async {
-                                          final updated =
-                                              await runListingArchiveFlow(
-                                            context,
-                                            listingId: listing.id,
-                                            listingsService: listingsSvc,
-                                          );
-                                          if (updated && mounted) {
-                                            setState(() {});
-                                          }
-                                        },
-                                        child: const Text(
-                                          ownerSecondaryLabel,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                              const SizedBox(height: 12),
                               Text(
-                                balance != null
-                                    ? 'Доступно: $balance бонусов'
-                                    : walletError
-                                        ? 'Не удалось загрузить кошелёк'
-                                        : 'Загрузка бонусов...',
+                                'Активно: ${_promotionTitle(listing)}',
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w800,
                                 ),
                               ),
-                              if (walletError) ...[
-                                const SizedBox(height: 6),
-                                OutlinedButton(
-                                  onPressed: () {
-                                    setState(() {
-                                      _walletFuture = context
-                                          .read<WalletService>()
-                                          .getWallet();
-                                    });
-                                  },
-                                  child: const Text('Повторить'),
-                                ),
-                              ],
-                              if (!listing.canPromote && canShowSellFaster) ...[
-                                const SizedBox(height: 6),
+                              if (listing.primaryActivePromotion?.endsAt !=
+                                  null) ...[
+                                const SizedBox(height: 4),
                                 Text(
-                                  _cannotPromoteText(
-                                    listing.cannotPromoteReason,
-                                  ),
-                                  style: TextStyle(
-                                    color:
-                                        Theme.of(context).colorScheme.outline,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: FilledButton(
-                                    onPressed: () {
-                                      Navigator.of(context).push(
-                                        MaterialPageRoute(
-                                          builder: (_) => const WalletScreen(),
-                                        ),
-                                      );
-                                    },
-                                    style: FilledButton.styleFrom(
-                                      backgroundColor:
-                                          Theme.of(context).colorScheme.primary,
-                                      foregroundColor: Theme.of(context)
-                                          .colorScheme
-                                          .onPrimary,
-                                      minimumSize: const Size(0, 34),
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 14,
-                                        vertical: 8,
-                                      ),
-                                      tapTargetSize:
-                                          MaterialTapTargetSize.shrinkWrap,
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      textStyle: const TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                    child: const Text('Получить бонусы'),
-                                  ),
+                                  'Действует до: ${_formatExactTime(listing.primaryActivePromotion!.endsAt)} ${listing.primaryActivePromotion!.endsAt!.day.toString().padLeft(2, '0')}.${listing.primaryActivePromotion!.endsAt!.month.toString().padLeft(2, '0')}',
                                 ),
                               ],
                             ],
                           ),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  _SellerReviewsOverviewSection(
-                    sellerId: listing.ownerId,
-                    sellerName: sellerName,
-                    listingId: listing.id,
-                    ratingAverage: listing.sellerRatingAverage,
-                    ratingCount: listing.sellerRatingCount,
-                    reviewsService: context.read<ReviewsService>(),
-                  ),
-                  const SizedBox(height: 12),
-                  Builder(
-                    builder: (ctx) {
-                      final cityShort = listing.cityShort.trim();
-                      final address = listing.cityFull.trim();
-                      final hasAddress = address.isNotEmpty;
-                      final color = Theme.of(ctx).colorScheme.primary;
-                      final mapLabel =
-                          cityShort.isNotEmpty ? cityShort : address;
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          InkWell(
-                            onTap: hasAddress
-                                ? () => Navigator.of(ctx).push(
-                                      MaterialPageRoute(
-                                        builder: (_) =>
-                                            ListingLocationMapScreen(
-                                          listing: listing,
-                                        ),
-                                      ),
-                                    )
-                                : null,
-                            borderRadius: BorderRadius.circular(8),
-                            child: Text(
-                              hasAddress
-                                  ? mapLabel
-                                  : '\u0413\u043e\u0440\u043e\u0434 \u043d\u0435 \u0443\u043a\u0430\u0437\u0430\u043d',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w700,
-                                color: hasAddress ? color : null,
-                                decoration: hasAddress
-                                    ? TextDecoration.underline
-                                    : null,
-                              ),
-                            ),
-                          ),
-                          if (address.isNotEmpty && address != mapLabel) ...[
-                            const SizedBox(height: 4),
+                        ),
+                      ],
+                      if (listing.car?.mileageKm != null) ...[
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            Icon(Icons.speed_outlined,
+                                size: 18,
+                                color: Theme.of(context).colorScheme.outline),
+                            const SizedBox(width: 6),
                             Text(
-                              address,
+                              'Пробег: ${listing.car!.mileageKm} км',
                               style: TextStyle(
-                                fontSize: 12,
-                                color: Theme.of(ctx).colorScheme.outline,
+                                fontWeight: FontWeight.w600,
+                                color: Theme.of(context).colorScheme.onSurface,
                               ),
                             ),
                           ],
-                        ],
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 8),
-                  AttaCoolSurface(
-                    boxShadows: attaCoolSoftCardShadows(context),
-                    lightSurfaceColor: attaOptimizedSurface(context),
-                    borderSide: attaPlainOutline(context),
-                    borderRadius: 14,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 10),
-                      child: Row(
-                        children: [
-                          Icon(Icons.schedule,
-                              size: 18,
-                              color: Theme.of(context).colorScheme.outline),
-                          const SizedBox(width: 6),
-                          Text(_publishedTimeText(listing.createdAt),
+                        ),
+                      ],
+                      if ((listing.clothesSize ?? '').trim().isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            Icon(Icons.straighten_outlined,
+                                size: 18,
+                                color: Theme.of(context).colorScheme.outline),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Размер: ${listing.clothesSize!.trim()}',
                               style: TextStyle(
-                                  color:
-                                      Theme.of(context).colorScheme.outline)),
-                          const Spacer(),
-                          Icon(Icons.remove_red_eye_outlined,
-                              size: 18,
+                                fontWeight: FontWeight.w600,
+                                color: Theme.of(context).colorScheme.onSurface,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                      const SizedBox(height: 10),
+                      if (isOwner) ...[
+                        FutureBuilder<dynamic>(
+                          future: _walletFuture,
+                          builder: (context, walletSnap) {
+                            final walletService = context.read<WalletService>();
+                            final cachedWallet = walletService.cachedWallet;
+                            final wallet = walletSnap.data ?? cachedWallet;
+                            final balance = wallet?.balance;
+                            final canShowSellFaster =
+                                listing.normalizedStatus == 'approved';
+                            final canArchive =
+                                listing.normalizedStatus == 'approved';
+                            const ownerSecondaryLabel = 'Снять с публикации';
+                            final showOwnerSecondaryAction = canArchive;
+                            final walletError =
+                                walletSnap.hasError && cachedWallet == null;
+                            return Container(
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(16),
+                                color: Theme.of(context).colorScheme.surface,
+                                border: Border.all(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .outlineVariant,
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      const Expanded(
+                                        child: Text(
+                                          'Управление объявлением',
+                                          style: TextStyle(
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ),
+                                      if (listing.hasShowcasePromotion)
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 4,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: Colors.blue
+                                                .withValues(alpha: 0.10),
+                                            borderRadius:
+                                                BorderRadius.circular(999),
+                                          ),
+                                          child: const Text(
+                                            'Витрина',
+                                            style: TextStyle(
+                                              color: Colors.blue,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 12),
+                                  SizedBox(
+                                    width: double.infinity,
+                                    child: canShowSellFaster
+                                        ? FilledButton.icon(
+                                            onPressed: () async {
+                                              final updated =
+                                                  await Navigator.of(context)
+                                                      .push<bool>(
+                                                MaterialPageRoute(
+                                                  builder: (_) =>
+                                                      SellFasterScreen(
+                                                    listing: listing,
+                                                  ),
+                                                ),
+                                              );
+                                              if (updated == true && mounted) {
+                                                setState(() {
+                                                  _walletFuture = context
+                                                      .read<WalletService>()
+                                                      .getWallet();
+                                                  _listingFuture = context
+                                                      .read<ListingsService>()
+                                                      .getListingById(
+                                                        widget.listingId,
+                                                      );
+                                                });
+                                              }
+                                            },
+                                            icon:
+                                                const Icon(Icons.bolt_outlined),
+                                            label:
+                                                const Text('Продать быстрее'),
+                                          )
+                                        : const SizedBox.shrink(),
+                                  ),
+                                  if (canShowSellFaster)
+                                    const SizedBox(height: 10),
+                                  if (canEdit || canResubmit) ...[
+                                    Row(
+                                      children: [
+                                        if (canEdit)
+                                          Expanded(
+                                            child: OutlinedButton.icon(
+                                              onPressed: () {
+                                                Navigator.of(context).push(
+                                                  MaterialPageRoute(
+                                                    builder: (_) =>
+                                                        EditListingScreen(
+                                                      listingId: listing.id,
+                                                    ),
+                                                  ),
+                                                );
+                                              },
+                                              icon: const Icon(
+                                                  Icons.edit_outlined),
+                                              label: const Text(
+                                                'Редактировать',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ),
+                                          ),
+                                        if (canEdit && canResubmit)
+                                          const SizedBox(width: 10),
+                                        if (canResubmit)
+                                          Expanded(
+                                            child: OutlinedButton.icon(
+                                              onPressed: () =>
+                                                  _resubmitListing(listing),
+                                              icon: const Icon(
+                                                Icons.publish_outlined,
+                                              ),
+                                              label: Text(
+                                                _ownerResubmitLabel(listing),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 10),
+                                  ],
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: OutlinedButton(
+                                          onPressed: () {
+                                            Navigator.of(context).push(
+                                              MaterialPageRoute(
+                                                builder: (_) =>
+                                                    ListingStatsScreen(
+                                                  listingId: listing.id,
+                                                  initialFavoriteCount:
+                                                      listing.favoriteCount,
+                                                ),
+                                              ),
+                                            );
+                                          },
+                                          child: const Text('Статистика'),
+                                        ),
+                                      ),
+                                      if (showOwnerSecondaryAction) ...[
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: OutlinedButton(
+                                            onPressed: () async {
+                                              final updated =
+                                                  await runListingArchiveFlow(
+                                                context,
+                                                listingId: listing.id,
+                                                listingsService: listingsSvc,
+                                              );
+                                              if (updated && mounted) {
+                                                setState(() {});
+                                              }
+                                            },
+                                            child: const Text(
+                                              ownerSecondaryLabel,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    balance != null
+                                        ? 'Доступно: $balance бонусов'
+                                        : walletError
+                                            ? 'Не удалось загрузить кошелёк'
+                                            : 'Загрузка бонусов...',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  if (walletError) ...[
+                                    const SizedBox(height: 6),
+                                    OutlinedButton(
+                                      onPressed: () {
+                                        setState(() {
+                                          _walletFuture = context
+                                              .read<WalletService>()
+                                              .getWallet();
+                                        });
+                                      },
+                                      child: const Text('Повторить'),
+                                    ),
+                                  ],
+                                  if (!listing.canPromote &&
+                                      canShowSellFaster) ...[
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      _cannotPromoteText(
+                                        listing.cannotPromoteReason,
+                                      ),
+                                      style: TextStyle(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .outline,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: FilledButton(
+                                        onPressed: () {
+                                          Navigator.of(context).push(
+                                            MaterialPageRoute(
+                                              builder: (_) =>
+                                                  const WalletScreen(),
+                                            ),
+                                          );
+                                        },
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor:
+                                              AttaActionButtonColors.background(
+                                                  context),
+                                          foregroundColor:
+                                              AttaActionButtonColors.foreground(
+                                                  context),
+                                          minimumSize: const Size(0, 34),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 14,
+                                            vertical: 8,
+                                          ),
+                                          tapTargetSize:
+                                              MaterialTapTargetSize.shrinkWrap,
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(12),
+                                          ),
+                                          textStyle: const TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                        child: const Text('Получить бонусы'),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                      _SellerReviewsOverviewSection(
+                        sellerId: listing.ownerId,
+                        sellerName: sellerName,
+                        listingId: listing.id,
+                        ratingAverage: listing.sellerRatingAverage,
+                        ratingCount: listing.sellerRatingCount,
+                        reviewsService: context.read<ReviewsService>(),
+                      ),
+                      const SizedBox(height: 12),
+                      Builder(
+                        builder: (ctx) {
+                          final cityShort = listing.cityShort.trim();
+                          final address = listing.cityFull.trim();
+                          final hasAddress = address.isNotEmpty;
+                          final color = Theme.of(ctx).colorScheme.primary;
+                          final mapLabel =
+                              cityShort.isNotEmpty ? cityShort : address;
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              InkWell(
+                                onTap: hasAddress
+                                    ? () => Navigator.of(ctx).push(
+                                          MaterialPageRoute(
+                                            builder: (_) =>
+                                                ListingLocationMapScreen(
+                                              listing: listing,
+                                            ),
+                                          ),
+                                        )
+                                    : null,
+                                borderRadius: BorderRadius.circular(8),
+                                child: Text(
+                                  hasAddress
+                                      ? mapLabel
+                                      : '\u0413\u043e\u0440\u043e\u0434 \u043d\u0435 \u0443\u043a\u0430\u0437\u0430\u043d',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    color: hasAddress ? color : null,
+                                    decoration: hasAddress
+                                        ? TextDecoration.underline
+                                        : null,
+                                  ),
+                                ),
+                              ),
+                              if (address.isNotEmpty &&
+                                  address != mapLabel) ...[
+                                const SizedBox(height: 4),
+                                Text(
+                                  address,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Theme.of(ctx).colorScheme.outline,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 8),
+                      AttaCoolSurface(
+                        boxShadows: attaCoolSoftCardShadows(context),
+                        lightSurfaceColor: attaOptimizedSurface(context),
+                        borderSide: attaPlainOutline(context),
+                        borderRadius: 14,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 10),
+                          child: Row(
+                            children: [
+                              Icon(Icons.schedule,
+                                  size: 18,
+                                  color: Theme.of(context).colorScheme.outline),
+                              const SizedBox(width: 6),
+                              Text(_publishedTimeText(listing.createdAt),
+                                  style: TextStyle(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .outline)),
+                              const Spacer(),
+                              Icon(Icons.remove_red_eye_outlined,
+                                  size: 18,
+                                  color: Theme.of(context).colorScheme.outline),
+                              const SizedBox(width: 6),
+                              Text('${_latestViewCount ?? listing.viewCount}',
+                                  style: TextStyle(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .outline)),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      if (deliveryNames.isNotEmpty)
+                        AttaCoolSurface(
+                          boxShadows: attaCoolSoftCardShadows(context),
+                          lightSurfaceColor: attaOptimizedSurface(context),
+                          borderSide: attaPlainOutline(context),
+                          borderRadius: 14,
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child:
+                                Text('Доставка: ${deliveryNames.join(', ')}'),
+                          ),
+                        )
+                      else
+                        AttaCoolSurface(
+                          boxShadows: attaCoolSoftCardShadows(context),
+                          lightSurfaceColor: attaOptimizedSurface(context),
+                          borderSide: attaPlainOutline(context),
+                          borderRadius: 14,
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Text('Доставка: не указано',
+                                style: TextStyle(
+                                    color:
+                                        Theme.of(context).colorScheme.outline)),
+                          ),
+                        ),
+                      const SizedBox(height: 12),
+                      if (specs.isNotEmpty)
+                        _buildCarSpecsSection(context, specs),
+                      if (specs.isNotEmpty) const SizedBox(height: 12),
+                      _buildDescriptionSection(context, listing.description),
+                      const SizedBox(height: 12),
+                      _SellerInfoSection(
+                        listingId: listing.id,
+                        hasCallContact: listing.hasCallContact,
+                        sellerId: listing.ownerId,
+                        initialSellerName: sellerName,
+                        initialSellerAvatar: sellerAvatar,
+                        initialSellerLevel: listing.sellerLevel,
+                        phone: listing.phone,
+                        phoneHidden: listing.phoneHidden,
+                        presence: presence,
+                        profileService: context.read<ProfileService>(),
+                        sellerInitialBuilder: _sellerInitial,
+                      ),
+                      const SizedBox(height: 12),
+                      _SimilarListingsSection(
+                        trackUsageAnalytics: widget.trackUsageAnalytics,
+                        baseListing: listing,
+                        currentUserId: myUid,
+                        listingsSvc: listingsSvc,
+                        favs: favs,
+                        history: history,
+                        reviews: context.read<ReviewsService>(),
+                        scrollController: _scrollController,
+                        platform: Theme.of(context).platform,
+                      ),
+                      const SizedBox(height: 12),
+                      if (isOwner)
+                        Text(
+                          status == 'approved'
+                              ? 'Это ваше объявление. Сообщения доступны покупателям.'
+                              : 'Это ваше объявление. Сейчас оно: ${_statusTitle(status)}.',
+                          style: TextStyle(
                               color: Theme.of(context).colorScheme.outline),
-                          const SizedBox(width: 6),
-                          Text('${_latestViewCount ?? listing.viewCount}',
-                              style: TextStyle(
-                                  color:
-                                      Theme.of(context).colorScheme.outline)),
-                        ],
-                      ),
-                    ),
+                        ),
+                    ],
                   ),
-                  const SizedBox(height: 10),
-                  if (deliveryNames.isNotEmpty)
-                    AttaCoolSurface(
-                      boxShadows: attaCoolSoftCardShadows(context),
-                      lightSurfaceColor: attaOptimizedSurface(context),
-                      borderSide: attaPlainOutline(context),
-                      borderRadius: 14,
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Text('Доставка: ${deliveryNames.join(', ')}'),
-                      ),
-                    )
-                  else
-                    AttaCoolSurface(
-                      boxShadows: attaCoolSoftCardShadows(context),
-                      lightSurfaceColor: attaOptimizedSurface(context),
-                      borderSide: attaPlainOutline(context),
-                      borderRadius: 14,
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Text('Доставка: не указано',
-                            style: TextStyle(
-                                color: Theme.of(context).colorScheme.outline)),
-                      ),
-                    ),
-                  const SizedBox(height: 12),
-                  if (specs.isNotEmpty) _buildCarSpecsSection(context, specs),
-                  if (specs.isNotEmpty) const SizedBox(height: 12),
-                  _buildDescriptionSection(context, listing.description),
-                  const SizedBox(height: 12),
-                  _SellerInfoSection(
-                    listingId: listing.id,
-                    hasCallContact: listing.hasCallContact,
-                    sellerId: listing.ownerId,
-                    initialSellerName: sellerName,
-                    initialSellerAvatar: sellerAvatar,
-                    initialSellerLevel: listing.sellerLevel,
-                    phone: listing.phone,
-                    phoneHidden: listing.phoneHidden,
-                    presence: presence,
-                    profileService: context.read<ProfileService>(),
-                    sellerInitialBuilder: _sellerInitial,
-                  ),
-                  const SizedBox(height: 12),
-                  _SimilarListingsSection(
-                    trackUsageAnalytics: widget.trackUsageAnalytics,
-                    baseListing: listing,
-                    currentUserId: myUid,
-                    listingsSvc: listingsSvc,
-                    favs: favs,
-                    history: history,
-                    reviews: context.read<ReviewsService>(),
-                    scrollController: _scrollController,
-                    platform: Theme.of(context).platform,
-                  ),
-                  const SizedBox(height: 12),
-                  if (isOwner)
-                    Text(
-                      status == 'approved'
-                          ? 'Это ваше объявление. Сообщения доступны покупателям.'
-                          : 'Это ваше объявление. Сейчас оно: ${_statusTitle(status)}.',
-                      style: TextStyle(
-                          color: Theme.of(context).colorScheme.outline),
+                  if (wideDetail)
+                    AnimatedBuilder(
+                      animation: _scrollController,
+                      builder: (context, _) {
+                        if (!_scrollController.hasClients ||
+                            _scrollController.offset < 240) {
+                          return const SizedBox.shrink();
+                        }
+                        return Positioned(
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          child: Material(
+                            elevation: 3,
+                            color: Theme.of(context).colorScheme.surface,
+                            child: Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 20),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(listing.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis),
+                                  ),
+                                  const SizedBox(width: 16),
+                                  ListingPriceRow(listing: listing),
+                                  SizedBox(width: 330, child: contactActions),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
                     ),
                 ],
               ),
@@ -2652,6 +2728,7 @@ class _PhotosState extends State<_Photos> {
                             imageUrl: item.imageUrl,
                             categoryHint: 'listings',
                             borderRadius: 0,
+                            listingLoadingPlaceholder: true,
                           ),
                           if (item.video != null)
                             const Center(

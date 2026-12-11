@@ -5,6 +5,7 @@ import 'package:atta/src/widgets/standard_search_surface.dart';
 import 'package:atta/src/widgets/media_preview_box.dart';
 import 'package:atta/src/widgets/atta_refresh_indicator.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 const _periods = {
@@ -257,21 +258,183 @@ class _SearchState extends _State<AdminZeroResultSearchesScreen> {
                                                   strokeWidth: 2))));
                                 }
                                 final x = items[i];
+                                final count =
+                                    (x['count'] as num?)?.toInt() ?? 0;
+                                final userId = (x['user_id'] ?? '').toString();
                                 return Card(
                                     child: ListTile(
                                   title: Text('${x['query']}'),
                                   subtitle: Text(widget.allSearches
                                       ? 'С результатом: ${x['with_results']} · Последний: ${_date(x['last_searched_at'])}'
                                       : 'Последний поиск: ${_date(x['last_searched_at'])}'),
-                                  trailing: Text('${x['count']}',
-                                      style: const TextStyle(
-                                          fontSize: 18,
-                                          fontWeight: FontWeight.w800)),
+                                  onTap: count > 1
+                                      ? () => Navigator.of(context).push(
+                                            MaterialPageRoute<void>(
+                                              builder: (_) =>
+                                                  _SearchOccurrencesScreen(
+                                                query: '${x['query']}',
+                                                normalizedQuery:
+                                                    '${x['normalized_query']}',
+                                                period: period,
+                                                allSearches: widget.allSearches,
+                                              ),
+                                            ),
+                                          )
+                                      : null,
+                                  trailing: count > 1
+                                      ? Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text('$count',
+                                                style: const TextStyle(
+                                                    fontSize: 18,
+                                                    fontWeight:
+                                                        FontWeight.w800)),
+                                            const Icon(Icons.chevron_right),
+                                          ],
+                                        )
+                                      : userId.isNotEmpty
+                                          ? _CopySearchUserId(userId: userId)
+                                          : Text(x['identity_recorded'] == true
+                                              ? 'Без входа'
+                                              : 'ID не определён'),
                                 ));
                               },
                             ),
                           )),
       ]));
+}
+
+class _CopySearchUserId extends StatelessWidget {
+  const _CopySearchUserId({required this.userId});
+
+  final String userId;
+
+  @override
+  Widget build(BuildContext context) => TextButton(
+        onPressed: () async {
+          await Clipboard.setData(ClipboardData(text: userId));
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('ID пользователя скопирован')),
+            );
+          }
+        },
+        child: Text(
+            'ID: ${userId.length > 8 ? '${userId.substring(0, 8)}…' : userId}'),
+      );
+}
+
+class _SearchOccurrencesScreen extends StatefulWidget {
+  const _SearchOccurrencesScreen({
+    required this.query,
+    required this.normalizedQuery,
+    required this.period,
+    required this.allSearches,
+  });
+
+  final String query;
+  final String normalizedQuery;
+  final String period;
+  final bool allSearches;
+
+  @override
+  State<_SearchOccurrencesScreen> createState() =>
+      _SearchOccurrencesScreenState();
+}
+
+class _SearchOccurrencesScreenState extends State<_SearchOccurrencesScreen> {
+  List<Map<String, dynamic>> items = [];
+  String? cursor;
+  bool loading = true;
+  bool loadingMore = false;
+  bool failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load({bool more = false}) async {
+    if (more && (loadingMore || cursor == null)) return;
+    setState(() {
+      if (more) {
+        loadingMore = true;
+      } else {
+        loading = true;
+      }
+      failed = false;
+    });
+    try {
+      final response = await context.read<AdminService>().searchOccurrences(
+            normalizedQuery: widget.normalizedQuery,
+            allSearches: widget.allSearches,
+            period: widget.period,
+            cursor: more ? cursor : null,
+          );
+      if (!mounted) return;
+      setState(() {
+        final next = _analyticsItems(response);
+        items = more ? [...items, ...next] : next;
+        cursor = response['next_cursor']?.toString();
+        loading = false;
+        loadingMore = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        failed = true;
+        loading = false;
+        loadingMore = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: Text(widget.query)),
+        body: loading
+            ? const Center(child: CircularProgressIndicator())
+            : failed && items.isEmpty
+                ? Center(
+                    child: TextButton(
+                      onPressed: _load,
+                      child: const Text('Повторить'),
+                    ),
+                  )
+                : ListView.builder(
+                    padding: const EdgeInsets.all(12),
+                    itemCount: items.length + (cursor != null ? 1 : 0),
+                    itemBuilder: (context, index) {
+                      if (index == items.length) {
+                        return Center(
+                          child: TextButton(
+                            onPressed:
+                                loadingMore ? null : () => _load(more: true),
+                            child: Text(
+                                loadingMore ? 'Загрузка…' : 'Показать ещё'),
+                          ),
+                        );
+                      }
+                      final item = items[index];
+                      final userId = (item['user_id'] ?? '').toString();
+                      return Card(
+                        child: ListTile(
+                          title: Text(_date(item['searched_at'])),
+                          subtitle: Text(widget.allSearches
+                              ? 'Результатов: ${item['result_count']}'
+                              : 'Без результата'),
+                          trailing: userId.isNotEmpty
+                              ? _CopySearchUserId(userId: userId)
+                              : Text(item['identity_recorded'] == true
+                                  ? 'Без входа'
+                                  : 'ID не определён'),
+                        ),
+                      );
+                    },
+                  ),
+      );
 }
 
 List<Map<String, dynamic>> _analyticsItems(Map<String, dynamic> data) =>

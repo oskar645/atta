@@ -1,3 +1,4 @@
+import '../home/web_marketplace_layout.dart';
 import 'dart:async';
 
 import 'package:atta/src/widgets/atta_refresh_indicator.dart';
@@ -35,6 +36,7 @@ class InboxScreen extends StatefulWidget {
 }
 
 class _InboxScreenState extends State<InboxScreen> {
+  ChatScreen? _desktopChat;
   bool _showUnreadOnly = false;
   StreamSubscription<List<Chat>>? _chatsSub;
   final ScrollController _scrollController = ScrollController();
@@ -220,57 +222,82 @@ class _InboxScreenState extends State<InboxScreen> {
         titleSpacing: 16,
         toolbarHeight: 54,
       ),
-      body: _errorText != null && items.isEmpty
-          ? Center(
-              child: AppErrorView(
-                message: _errorText!,
-                onRetry: () async {
-                  if (!mounted) return;
-                  setState(() {
-                    _loading = true;
-                    _errorText = null;
-                  });
-                  await _loadInbox(chat, uid);
-                },
-              ),
-            )
-          : Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-                  child: SegmentedButton<bool>(
-                    style: ButtonStyle(
-                      visualDensity: VisualDensity.compact,
-                      padding: WidgetStateProperty.all(
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      ),
-                    ),
-                    segments: const [
-                      ButtonSegment<bool>(value: false, label: Text('Все')),
-                      ButtonSegment<bool>(
-                        value: true,
-                        label: Text('Непрочитанные'),
-                      ),
-                    ],
-                    selected: <bool>{_showUnreadOnly},
-                    onSelectionChanged: (selection) {
-                      setState(() => _showUnreadOnly = selection.first);
+      body: _layoutInbox(
+          context,
+          _errorText != null && items.isEmpty
+              ? Center(
+                  child: AppErrorView(
+                    message: _errorText!,
+                    onRetry: () async {
+                      if (!mounted) return;
+                      setState(() {
+                        _loading = true;
+                        _errorText = null;
+                      });
+                      await _loadInbox(chat, uid);
                     },
                   ),
-                ),
-                const SizedBox(height: 8),
-                Expanded(
-                  child: _buildInboxBody(
-                    context,
-                    chat: chat,
-                    uid: uid,
-                    profiles: profiles,
-                    presence: presence,
-                    items: items,
-                  ),
-                ),
-              ],
-            ),
+                )
+              : Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                      child: SegmentedButton<bool>(
+                        style: ButtonStyle(
+                          visualDensity: VisualDensity.compact,
+                          padding: WidgetStateProperty.all(
+                            const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 6),
+                          ),
+                        ),
+                        segments: const [
+                          ButtonSegment<bool>(value: false, label: Text('Все')),
+                          ButtonSegment<bool>(
+                            value: true,
+                            label: Text('Непрочитанные'),
+                          ),
+                        ],
+                        selected: <bool>{_showUnreadOnly},
+                        onSelectionChanged: (selection) {
+                          setState(() => _showUnreadOnly = selection.first);
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: _buildInboxBody(
+                        context,
+                        chat: chat,
+                        uid: uid,
+                        profiles: profiles,
+                        presence: presence,
+                        items: items,
+                      ),
+                    ),
+                  ],
+                )),
+    );
+  }
+
+  Widget _layoutInbox(BuildContext context, Widget inbox) {
+    final wide = WebMarketplaceLayout.isWide(context);
+    return Row(
+      children: [
+        Flexible(
+          flex: wide ? 3 : 1,
+          child: SizedBox.expand(child: inbox),
+        ),
+        if (wide) ...[
+          const VerticalDivider(width: 1),
+          Expanded(
+            flex: 7,
+            child: (context.watch<MainShellController>().selectedIndex == 3
+                    ? _desktopChat
+                    : null) ??
+                const Center(child: Text('Выберите диалог')),
+          ),
+        ],
+      ],
     );
   }
 
@@ -402,21 +429,25 @@ class _InboxScreenState extends State<InboxScreen> {
                             borderRadius: 0,
                             emptyLabel: '',
                             errorLabel: '',
-                            placeholderLabel: '',
+                            listingLoadingPlaceholder: true,
                           ),
                         ),
                       ),
                     ),
-                    onTap: () async {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => ChatScreen(
-                            chatId: c.id,
-                            initialOtherUserName: otherName,
-                            initialOtherUserAvatar: avatar,
-                          ),
-                        ),
+                    onTap: () {
+                      final conversation = ChatScreen(
+                        key: ValueKey(c.id),
+                        chatId: c.id,
+                        initialOtherUserName: otherName,
+                        initialOtherUserAvatar: avatar,
                       );
+                      if (WebMarketplaceLayout.isWide(context)) {
+                        setState(() => _desktopChat = conversation);
+                      } else {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(builder: (_) => conversation),
+                        );
+                      }
                     },
                     title: Text(
                       titleName,

@@ -2,52 +2,34 @@ import 'package:atta/src/data/auto_catalog.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _requiredPopularRaw = <String>[
-  'LADA',
-  'Toyota',
-  'Kia',
-  'Hyundai',
-  'Nissan',
-  'Volkswagen',
-  'Mercedes-Benz',
-  'BMW',
   'Audi',
-  'Renault',
+  'BMW',
+  'Changan',
+  'Chery',
   'Chevrolet',
   'Ford',
+  'GAC',
+  'Geely',
+  'Haval',
   'Honda',
+  'Hyundai',
+  'JAC',
+  'Kia',
+  'Lexus',
   'Mazda',
+  'Mercedes-Benz',
   'Mitsubishi',
-  'Skoda',
+  'Nissan',
   'Opel',
   'Peugeot',
-  'Lexus',
-  'Chery',
-  'Haval',
-  'Geely',
-  'Changan',
-  'Exeed',
-  'OMODA',
-  'JAECOO',
-  'Tank',
-  'Jetour',
-  'GAC',
-  'FAW',
-  'Hongqi',
-  'BAIC',
-  'JAC',
-  'DongFeng',
-  'GWM',
-  'BYD',
-  'Zeekr',
-  'LiXiang',
-  'Voyah',
-  'Solaris',
-  'Москвич',
-  'УАЗ',
+  'Porsche',
+  'Renault',
+  'Skoda',
+  'Toyota',
+  'Volkswagen',
+  'LADA',
   'ГАЗ',
-  'Bestune',
-  'Belgee',
-  'Rox',
+  'УАЗ',
 ];
 
 const _requiredTailRaw = <String>[
@@ -402,6 +384,108 @@ void main() {
     );
   });
 
+  test('confirmed Russian-market models remain selectable in both pickers', () {
+    expect(
+        autoModelsForBrand('Kia'),
+        containsAll(<String>[
+          'Ceed SW',
+          'K9',
+          'Rio X',
+          'Rio X-Line',
+        ]));
+    expect(autoModelsForBrand('Hyundai'), contains('i40'));
+    expect(
+        autoModelsForBrand('Mitsubishi'),
+        containsAll(<String>[
+          'Carisma',
+          'Colt',
+          'Grandis',
+          'Space Star',
+        ]));
+    expect(autoModelsForBrand('Skoda'), contains('Roomster'));
+  });
+
+  test('additional popular-brand models keep generations available', () {
+    const additions = <String, List<String>>{
+      'Volkswagen': ['T-Roc', 'T-Cross'],
+      'Ford': ['Escort', 'Scorpio', 'Sierra'],
+      'Nissan': ['Cefiro', 'Bluebird', 'March', 'Wingroad'],
+      'Skoda': ['Felicia'],
+      'Renault': ['Clio', 'Kangoo', 'Scenic', 'Trafic', 'Dokker', 'Espace'],
+      'Opel': ['Frontera', 'Zafira Life'],
+      'JAC': ['S3', 'S5 (Eagle)', 'S7'],
+      'Chery': ['Tiggo (T11)', 'Tiggo 2', 'Tiggo 3', 'Tiggo 5'],
+      'Geely': ['MK', 'MK Cross', 'GC6', 'CK (Otaka)'],
+      'Haval': ['H2', 'H6 Coupe'],
+      'Changan': ['CS35', 'CS35 Max', 'CS75', 'CS75 Pro', 'Eado', 'UNI-S'],
+      'Porsche': ['Boxster', 'Cayman'],
+    };
+    for (final entry in additions.entries) {
+      final models = autoModelsForBrand(entry.key);
+      expect(models, containsAll(entry.value), reason: entry.key);
+      for (final model in entry.value) {
+        expect(autoGenerationsForBrandModel(entry.key, model), isNotEmpty,
+            reason: '${entry.key} $model');
+      }
+    }
+  });
+
+  test('GAC Russian lineup includes new hybrid and electric models', () {
+    const models = <String>['S7', 'S9', 'AION V', 'HYPTEC HT', 'GS5'];
+    expect(autoModelsForBrand('GAC'), containsAll(models));
+    for (final model in models) {
+      expect(autoGenerationsForBrandModel('GAC', model), isNotEmpty,
+          reason: 'GAC $model');
+    }
+    expect(autoModelsForBrand('GAC'), contains('GS8'));
+    expect(
+        autoModelsForBrand('Changan'),
+        containsAll(<String>[
+          'CS35 Max',
+          'CS75 Pro',
+          'UNI-S',
+        ]));
+  });
+
+  test('BMW Audi Li Auto and TENET expose confirmed separate models', () {
+    const additions = <String, List<String>>{
+      'BMW': [
+        'X3 M',
+        'X4 M',
+        'X5 M',
+        'X6 M',
+        '2 Series Active Tourer',
+        '2 Series Gran Tourer',
+      ],
+      'Audi': [
+        'RS 3',
+        'RS 4',
+        'RS 5',
+        'RS 6',
+        'RS 7',
+        'RS Q3',
+        'RS Q8',
+        'SQ5',
+        'SQ7',
+        'SQ8',
+        'A6 e-tron',
+        'Q8 e-tron',
+      ],
+      'Li Auto': ['i6', 'i8'],
+      'TENET': ['T4', 'T4L', 'T7', 'T8', 'T9', 'A8'],
+    };
+    expect(kAutoBrandsPopular, contains('TENET'));
+    for (final entry in additions.entries) {
+      expect(autoModelsForBrand(entry.key), containsAll(entry.value));
+      for (final model in entry.value) {
+        expect(autoGenerationsForBrandModel(entry.key, model), isNotEmpty,
+            reason: '${entry.key} $model');
+      }
+    }
+    expect(
+        autoModelsForBrand('Li Auto'), containsAll(['L6', 'L7', 'L8', 'L9']));
+  });
+
   test('popular brands contain expanded main models', () {
     expect(
         autoModelsForBrand('Toyota'),
@@ -429,7 +513,7 @@ void main() {
   test('first catalog brand LADA exposes complete legacy and current families',
       () {
     final models = autoModelsForBrand('LADA');
-    expect(kAutoBrandsPopular.first, 'LADA (ВАЗ)');
+    expect(kAutoBrandsPopular.first, 'Audi');
     expect(
         models,
         containsAll(<String>[

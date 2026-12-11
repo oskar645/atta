@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsBooleanString, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 
 export class AdminAnalyticsPeriodDto {
   @IsOptional()
@@ -26,4 +26,14 @@ export class AdminAnalyticsPeriodDto {
   @IsOptional()
   @IsIn(['oldest', 'newest'])
   sort?: string;
+}
+
+export class AdminSearchOccurrencesDto extends AdminAnalyticsPeriodDto {
+  @IsString()
+  @MaxLength(240)
+  normalizedQuery!: string;
+
+  @IsOptional()
+  @IsBooleanString()
+  allSearches?: string;
 }

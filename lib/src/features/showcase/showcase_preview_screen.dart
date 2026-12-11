@@ -143,6 +143,7 @@ class _ShowcaseImage extends StatelessWidget {
       imageUrl: photoUrl?.trim() ?? '',
       categoryHint: 'listings',
       borderRadius: 0,
+      listingLoadingPlaceholder: true,
       emptyLabel: 'Фото недоступно',
       errorLabel: 'Фото недоступно',
       placeholderLabel: 'Загрузка фото...',

@@ -19,8 +19,7 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
   });
 
-  test(
-      'mark all seen clears realtime saved-search/support and excludes duplicate chat records',
+  test('mark all seen preserves saved-search alert until its result is opened',
       () async {
     final api = _FakeInAppNotificationsApi(items: []);
     final service = NotificationsService(api: api)..activateSession('A');
@@ -40,8 +39,12 @@ void main() {
     }
     expect(await service.streamUnreadBadgeCount('A').first, 3);
     await service.markAllSeen('A');
-    expect(await service.streamUnreadPersonalCount('A').first, 0);
-    expect(service.peekPersonal('A').every((r) => r['is_read'] == true), true);
+    expect(await service.streamUnreadPersonalCount('A').first, 1);
+    expect(
+        service
+            .peekPersonal('A')
+            .firstWhere((r) => r['id'] == 'saved_search')['is_read'],
+        isNot(true));
     service.resetSession();
     service.activateSession('B');
     service.ingestRealtimeNotification(
@@ -323,6 +326,41 @@ void main() {
     expect(api.markAllSeenCalls, 1);
     expect(await service.streamUnreadPersonalCount('user-1').first, 0);
     expect(await service.streamUnreadGlobalCount('user-1').first, 0);
+  });
+
+  test('opening one saved search clears only its matching alert', () async {
+    final api = _FakeInAppNotificationsApi(items: [
+      for (final searchId in ['search-1', 'search-2'])
+        {
+          'id': searchId,
+          'scope': 'personal',
+          'type': 'saved_search',
+          'user_id': 'user-1',
+          'is_read': false,
+          'payload': {'actionType': 'saved_search', 'savedSearchId': searchId},
+        },
+    ]);
+    final service = NotificationsService(api: api)..activateSession('user-1');
+    await service.preload('user-1');
+    expect(service.peekUnreadFavoritesCount('user-1'), 2);
+    final counts = <int>[];
+    final subscription =
+        service.streamUnreadSavedSearchCount('user-1').listen(counts.add);
+    await Future<void>.delayed(Duration.zero);
+
+    await service.markMatchingFavoriteNotificationsRead('user-1',
+        actionType: 'saved_search', key: 'savedSearchId', value: 'search-1');
+
+    expect(api.markReadCalls, 1);
+    expect(api.items.first['is_read'], true);
+    expect(api.items.last['is_read'], false);
+    expect(
+        service.peekPersonal('user-1').where((row) => row['is_read'] != true),
+        hasLength(1));
+    expect(service.peekUnreadFavoritesCount('user-1'), 1);
+    await Future<void>.delayed(Duration.zero);
+    expect(counts.last, 1);
+    await subscription.cancel();
   });
 
   test('markAllSeen keeps unread count until delayed retry succeeds', () async {
@@ -841,7 +879,9 @@ class _FakeInAppNotificationsApi extends InAppNotificationsApi {
     }
     globalSeenAt = DateTime.utc(2026, 6, 18, 12, 30).toIso8601String();
     for (final item in items) {
-      if (item['scope'] == 'personal') {
+      if (item['scope'] == 'personal' &&
+          item['type'] != 'saved_search' &&
+          item['type'] != 'follow') {
         item['is_read'] = true;
       }
     }

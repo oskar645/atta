@@ -54,50 +54,19 @@
     }
 
     #atta-bootstrap-state {
-      align-items: center;
-      box-sizing: border-box;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-      min-height: 100%;
-      justify-content: center;
-      padding: 24px;
-      text-align: center;
+      position: fixed;
+      inset: 0;
+      z-index: 10000;
+      display: grid;
+      place-items: center;
+      background: #ffffff;
     }
 
-    #atta-bootstrap-state.hidden {
-      display: none;
-    }
-
-    .atta-bootstrap-brand {
-      font-size: 24px;
-      font-weight: 700;
-      line-height: 1.2;
-    }
-
-    .atta-bootstrap-message {
-      color: #5f6368;
-      font-size: 15px;
-      line-height: 1.4;
-      max-width: 320px;
-    }
-
-    #atta-bootstrap-retry {
-      background: #202124;
-      border: 0;
-      border-radius: 8px;
-      color: #ffffff;
-      cursor: pointer;
-      display: none;
-      font: inherit;
-      font-weight: 600;
-      min-height: 44px;
-      padding: 0 18px;
-    }
-
-    #atta-bootstrap-state.error #atta-bootstrap-retry {
-      display: inline-flex;
-      align-items: center;
+    #atta-bootstrap-state img {
+      display: block;
+      width: 136px;
+      height: 90px;
+      object-fit: contain;
     }
   </style>
   <script type="application/ld+json">
@@ -124,28 +93,36 @@
   </script>
 </head>
 <body>
-  <div id="atta-bootstrap-state" aria-live="polite">
-    <div class="atta-bootstrap-brand">ATTA</div>
-    <div class="atta-bootstrap-message" id="atta-bootstrap-message">Загружаем приложение...</div>
-    <button id="atta-bootstrap-retry" type="button">Повторить</button>
+  <div id="atta-bootstrap-state" role="status" aria-label="Загрузка ATTA">
+    <img src="atta-launch-logo.png?v=1200" width="136" height="90"
+         alt="" decoding="async">
   </div>
   <script>
-    window.addEventListener('flutter-first-frame', function () {
-      var state = document.getElementById('atta-bootstrap-state');
-      if (state) state.classList.add('hidden');
-    });
-    window.attaShowBootstrapError = function () {
-      var state = document.getElementById('atta-bootstrap-state');
-      var message = document.getElementById('atta-bootstrap-message');
-      if (state) state.classList.add('error');
-      if (message) message.textContent = 'Не удалось запустить приложение.';
-    };
-    document.addEventListener('DOMContentLoaded', function () {
-      var retry = document.getElementById('atta-bootstrap-retry');
-      if (retry) retry.addEventListener('click', function () {
-        window.location.reload();
-      });
-    });
+    (() => {
+      const splash = document.getElementById('atta-bootstrap-state');
+      const logo = splash.querySelector('img');
+      const firstCycleMs = 1200;
+      let animationStartedAt = null;
+      const markAnimationStarted = () => {
+        animationStartedAt = performance.now();
+      };
+      if (logo.complete && logo.naturalWidth > 0) {
+        markAnimationStarted();
+      } else {
+        logo.addEventListener('load', markAnimationStarted, { once: true });
+      }
+
+      window.addEventListener('flutter-first-frame', () => {
+        const remaining = animationStartedAt === null
+          ? 0
+          : firstCycleMs - (performance.now() - animationStartedAt);
+        if (remaining > 0) {
+          window.setTimeout(() => splash.remove(), remaining);
+        } else {
+          splash.remove();
+        }
+      }, { once: true });
+    })();
   </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>

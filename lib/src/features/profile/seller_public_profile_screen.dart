@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:atta/src/theme/action_button_colors.dart';
 import 'package:atta/src/features/auth/guest_auth_prompt.dart';
 import 'package:atta/src/features/inbox/chat_screen.dart';
 import 'package:atta/src/features/admin/admin_support_message_dialog.dart';
@@ -559,6 +560,8 @@ class _SellerPublicProfileScreenState extends State<SellerPublicProfileScreen>
                               Align(
                                 alignment: Alignment.centerLeft,
                                 child: FilledButton.tonalIcon(
+                                  style: AttaActionButtonColors.tonalStyle(
+                                      context),
                                   onPressed: () => _writeSupportMessage(
                                     userName: sellerName,
                                     userHandle: _supportHandle(userRow, phone),
@@ -757,7 +760,7 @@ class _SellerPublicProfileScreenState extends State<SellerPublicProfileScreen>
                   controller: _tab,
                   tabs: [
                     Tab(text: 'Активные · $activeListingsCount'),
-                    Tab(text: 'Архив · $archivedListingsCount'),
+                    Tab(text: 'Завершённые · $archivedListingsCount'),
                   ],
                 ),
                 const SizedBox(height: 10),
@@ -1122,7 +1125,7 @@ class _SellerListingsSectionState extends State<_SellerListingsSection> {
           widget.search.trim().isNotEmpty
               ? 'У продавца ничего не найдено'
               : widget.isArchive
-                  ? 'Архив пуст'
+                  ? 'Завершённых объявлений пока нет'
                   : 'Пока нет объявлений',
           style: TextStyle(color: Theme.of(context).colorScheme.outline),
         ),
@@ -1171,23 +1174,6 @@ class _SellerListingsSectionState extends State<_SellerListingsSection> {
               ),
             ),
           ),
-        if (widget.isArchive)
-          Container(
-            width: double.infinity,
-            margin: const EdgeInsets.only(bottom: 10),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-              color: Theme.of(context).colorScheme.surfaceContainerHighest,
-            ),
-            child: Text(
-              'Архив: история объявлений продавца (продано, снято с продажи).',
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
         grid,
         if (_isLoadingMore)
           const Padding(
@@ -1213,11 +1199,11 @@ class _ListingCard extends StatelessWidget {
   String _statusLabel(String status) {
     switch (status) {
       case 'sold':
-        return 'Проданные';
+        return 'Продано';
       case 'archived':
-        return 'В архиве';
+        return 'Снято с продажи';
       default:
-        return 'В архиве';
+        return 'Завершено';
     }
   }
 
@@ -1241,14 +1227,15 @@ class _ListingCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final photo = listing.firstPhotoUrl ?? '';
     final statusText = _statusLabel(listing.status);
-    final statusColor = _statusColor(listing.status);
+    final statusColor = isArchive ? Colors.grey : _statusColor(listing.status);
     final archiveNote = isArchive ? _archiveNote(listing) : null;
-    final hasVipPromotion = listing.hasVipPromotion;
-    final hasBumpPromotion = listing.hasBumpPromotion;
+    final hasVipPromotion = !isArchive && listing.hasVipPromotion;
+    final hasBumpPromotion = !isArchive && listing.hasBumpPromotion;
     final image = MediaPreviewBox(
       imageUrl: photo,
       categoryHint: 'listings',
       borderRadius: 0,
+      listingLoadingPlaceholder: true,
       placeholderLabel: 'Загрузка фото...',
       emptyLabel: 'Фото недоступно',
       errorLabel: 'Фото недоступно',
@@ -1257,9 +1244,11 @@ class _ListingCard extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(14),
-        boxShadow: hasVipPromotion
-            ? attaSoftShadows(context)
-            : attaCoolSoftCardShadows(context),
+        boxShadow: isArchive
+            ? null
+            : hasVipPromotion
+                ? attaSoftShadows(context)
+                : attaCoolSoftCardShadows(context),
       ),
       child: Material(
         color: Theme.of(context).brightness == Brightness.light
@@ -1310,7 +1299,7 @@ class _ListingCard extends StatelessWidget {
                             1,
                             0,
                           ]),
-                          child: Opacity(opacity: 0.78, child: image),
+                          child: image,
                         )
                       else
                         image,
@@ -1318,14 +1307,6 @@ class _ListingCard extends StatelessWidget {
                         showVip: hasVipPromotion,
                         showBump: hasBumpPromotion,
                       ),
-                      if (isArchive)
-                        Positioned.fill(
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.12),
-                            ),
-                          ),
-                        ),
                     ],
                   ),
                 ),
@@ -1363,13 +1344,20 @@ class _ListingCard extends StatelessWidget {
                       listing.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w800),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        color: isArchive
+                            ? Theme.of(context).colorScheme.outline
+                            : null,
+                      ),
                     ),
                     const SizedBox(height: 6),
                     Text(
                       '${listing.price} ₽',
                       style: TextStyle(
-                        color: Theme.of(context).colorScheme.primary,
+                        color: isArchive
+                            ? Theme.of(context).colorScheme.outline
+                            : Theme.of(context).colorScheme.primary,
                         fontWeight: FontWeight.w900,
                       ),
                     ),
