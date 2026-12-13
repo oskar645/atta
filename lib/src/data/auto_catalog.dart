@@ -35,7 +35,10 @@ List<String> autoModelsForBrand(String? brand) {
   if (models == null || models.isEmpty) {
     return const <String>[kAutoCustomModelLabel];
   }
-  return models;
+  final sorted = models.where((model) => model != kAutoCustomModelLabel).toList()
+    ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+  if (models.contains(kAutoCustomModelLabel)) sorted.add(kAutoCustomModelLabel);
+  return sorted;
 }
 
 List<String> autoGenerationsForBrandModel(String? brand, String? model) {

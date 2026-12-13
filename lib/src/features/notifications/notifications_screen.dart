@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/services.dart';
 
 import 'package:atta/src/services/admin_service.dart';
 import 'package:atta/src/services/auth_service.dart';
@@ -637,6 +638,18 @@ class _NotificationListItemState extends State<_NotificationListItem> {
                     onPressed: _openingUrl ? null : _openActionUrl,
                     child: Text(notificationActionLabelForUrl(actionUrl)),
                   ),
+                ),
+                TextButton.icon(
+                  onPressed: () async {
+                    try {
+                      await Clipboard.setData(ClipboardData(text: actionUrl));
+                      if (context.mounted) showAppSnack(context, 'Ссылка скопирована');
+                    } on PlatformException {
+                      if (context.mounted) showAppSnack(context, 'Не удалось скопировать ссылку', isError: true);
+                    }
+                  },
+                  icon: const Icon(Icons.copy_rounded, size: 18),
+                  label: const Text('Скопировать ссылку'),
                 ),
               ],
               if (created != null) ...[

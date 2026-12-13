@@ -1,4 +1,10 @@
+import '../../services/banner_image_preparation.dart';
 import 'dart:typed_data';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:http/http.dart' as http;
+import '../../utils/media_url.dart';
+import 'top_banner_preview.dart';
 import 'dart:ui' as ui;
 
 import 'package:atta/src/theme/action_button_colors.dart';
@@ -415,6 +421,9 @@ class _AdEditorDialogState extends State<_AdEditorDialog> {
     final ads = context.read<FeedAdsService>();
     setState(() => _saving = true);
     try {
+      final upload = pendingImage == null
+          ? null
+          : await prepareBannerUpload(pendingImage.bytes);
       if (widget.existing == null) {
         final draft = FeedAd.createDraft(
           title: title,
@@ -424,8 +433,8 @@ class _AdEditorDialogState extends State<_AdEditorDialog> {
         );
         final saved = await ads.createAdWithImage(
           ad: draft,
-          imageBytes: pendingImage?.bytes,
-          imageContentType: pendingImage?.contentType ?? 'image/jpeg',
+          imageBytes: upload?.bytes,
+          imageContentType: upload?.type ?? 'image/jpeg',
         );
         _imageCtrl.text = saved.imageUrl;
       } else {
@@ -435,8 +444,8 @@ class _AdEditorDialogState extends State<_AdEditorDialog> {
           imageUrl: imageUrl,
           targetUrl: targetUrlChanged ? targetUrl : null,
           durationDays: _durationDays,
-          imageBytes: pendingImage?.bytes,
-          imageContentType: pendingImage?.contentType ?? 'image/jpeg',
+          imageBytes: upload?.bytes,
+          imageContentType: upload?.type ?? 'image/jpeg',
         );
       }
       if (!mounted) return;
@@ -451,8 +460,29 @@ class _AdEditorDialogState extends State<_AdEditorDialog> {
     }
   }
 
+  Future<void> _adjustImage() async {
+    setState(() => _uploadingImage = true);
+    try {
+      final source = _pendingImage?.bytes ??
+          await loadBannerPhoto(_imageCtrl.text.trim(), 'feed-ads');
+      if (!mounted) return;
+      final bytes =
+          await cropBannerPhoto(context, source, feedAdBannerAspectRatio);
+      if (bytes == null || !mounted) return;
+      setState(() {
+        _pendingImage = _EditedAdImage(bytes: bytes, contentType: 'image/png');
+        _imageCtrl.clear();
+      });
+    } catch (_) {
+      if (mounted)
+        showAppSnack(context, 'Не удалось открыть изображение', isError: true);
+    } finally {
+      if (mounted) setState(() => _uploadingImage = false);
+    }
+  }
+
   Future<void> _pickAndUploadImage(ImageSource source) async {
-    final picked = await _picker.pickImage(source: source, imageQuality: 85);
+    final picked = await _picker.pickImage(source: source);
     if (picked == null || !mounted) return;
 
     try {
@@ -575,6 +605,13 @@ class _AdEditorDialogState extends State<_AdEditorDialog> {
                           : 'Выбрать фото с телефона',
                     ),
                   ),
+                  if (_pendingImage != null ||
+                      _imageCtrl.text.trim().isNotEmpty)
+                    TextButton.icon(
+                        onPressed:
+                            _saving || _uploadingImage ? null : _adjustImage,
+                        icon: const Icon(Icons.crop),
+                        label: const Text('Масштаб и положение')),
                   if (_imageCtrl.text.trim().isNotEmpty)
                     TextButton(
                       onPressed: (_saving || _uploadingImage)
@@ -650,7 +687,7 @@ class _AdEditorDialogState extends State<_AdEditorDialog> {
               else
                 _PendingAdPreview(
                   image: _pendingImage!,
-                  title: preview.displayTitle,
+                  title: preview.title.trim(),
                 ),
             ],
           ),
@@ -701,23 +738,24 @@ class _PendingAdPreview extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             Image.memory(image.bytes, fit: BoxFit.cover),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.bottomCenter,
-                  end: Alignment.topCenter,
-                  colors: [
-                    Colors.black.withValues(alpha: 0.54),
-                    Colors.black.withValues(alpha: 0.12),
-                  ],
+            if (title.isNotEmpty)
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.bottomCenter,
+                    end: Alignment.topCenter,
+                    colors: [
+                      Colors.black.withValues(alpha: 0.54),
+                      Colors.black.withValues(alpha: 0.12),
+                    ],
+                  ),
                 ),
               ),
-            ),
             Padding(
               padding: const EdgeInsets.all(12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.end,
+                mainAxisAlignment: MainAxisAlignment.start,
                 children: [
                   Container(
                     padding:
@@ -735,18 +773,19 @@ class _PendingAdPreview extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 10),
-                  Text(
-                    title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 18,
-                      height: 1.08,
-                      fontWeight: FontWeight.w900,
+                  if (title.isNotEmpty) const Spacer(),
+                  if (title.isNotEmpty)
+                    Text(
+                      title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        height: 1.08,
+                        fontWeight: FontWeight.w900,
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),
@@ -757,11 +796,52 @@ class _PendingAdPreview extends StatelessWidget {
   }
 }
 
+Future<Uint8List> loadBannerPhoto(String url, String category) async {
+  final uri = Uri.parse(resolvePublicMediaUrl(url, categoryHint: category));
+  return http.readBytes(uri);
+}
+
+Future<Uint8List?> cropBannerPhoto(
+    BuildContext context, Uint8List bytes, double aspectRatio) async {
+  final result = await Navigator.of(context).push<_EditedAdImage>(
+    MaterialPageRoute(
+        builder: (_) => _AdImageEditorScreen(
+            initialBytes: bytes, aspectRatio: aspectRatio)),
+  );
+  return result?.bytes;
+}
+
+Future<Uint8List?> cropTopBannerPhoto(
+    BuildContext context, Uint8List? bytes, String? url) async {
+  final result = await Navigator.of(context).push<_EditedAdImage>(
+    MaterialPageRoute(
+        builder: (_) => _AdImageEditorScreen(
+            initialBytes: bytes,
+            isTopBanner: true,
+            loadBytes: () async {
+              final resolved =
+                  resolvePublicMediaUrl(url!, categoryHint: 'top-banners');
+              if (kIsWeb) return http.readBytes(Uri.parse(resolved));
+              final file = await CachedNetworkImageProvider.defaultCacheManager
+                  .getSingleFile(resolved);
+              return file.readAsBytes();
+            })),
+  );
+  return result?.bytes;
+}
+
 class _AdImageEditorScreen extends StatefulWidget {
-  final Uint8List initialBytes;
+  final Uint8List? initialBytes;
+  final Future<Uint8List> Function()? loadBytes;
+
+  final double aspectRatio;
+  final bool isTopBanner;
 
   const _AdImageEditorScreen({
+    this.aspectRatio = feedAdBannerAspectRatio,
     required this.initialBytes,
+    this.loadBytes,
+    this.isTopBanner = false,
   });
 
   @override
@@ -769,7 +849,6 @@ class _AdImageEditorScreen extends StatefulWidget {
 }
 
 class _AdImageEditorScreenState extends State<_AdImageEditorScreen> {
-  static const double _bannerAspectRatio = feedAdBannerAspectRatio;
   static const double _maxScale = 4.0;
 
   final TransformationController _controller = TransformationController();
@@ -789,17 +868,31 @@ class _AdImageEditorScreenState extends State<_AdImageEditorScreen> {
   @override
   void dispose() {
     _controller.dispose();
+    _image?.dispose();
     super.dispose();
   }
 
   Future<void> _loadImage() async {
-    final codec = await ui.instantiateImageCodec(widget.initialBytes);
-    final frame = await codec.getNextFrame();
-    if (!mounted) return;
-    setState(() {
-      _image = frame.image;
-      _busy = false;
-    });
+    try {
+      final bytes = widget.initialBytes ?? await widget.loadBytes!();
+      if (!mounted) return;
+      final codec = await ui.instantiateImageCodec(bytes);
+      try {
+        final frame = await codec.getNextFrame();
+        if (!mounted) {
+          frame.image.dispose();
+          return;
+        }
+        setState(() {
+          _image = frame.image;
+          _busy = false;
+        });
+      } finally {
+        codec.dispose();
+      }
+    } catch (_) {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   void _maybeInitMatrix(Size viewport) {
@@ -908,24 +1001,26 @@ class _AdImageEditorScreenState extends State<_AdImageEditorScreen> {
         visibleScene.height * image.height / child.height,
       );
 
-      const outputWidth = 1600.0;
-      const outputHeight = outputWidth / _bannerAspectRatio;
+      final outputWidth = srcRect.width.clamp(1.0, 1920.0);
+      final outputHeight = outputWidth * viewport.height / viewport.width;
       final recorder = ui.PictureRecorder();
       final canvas = Canvas(recorder);
 
       canvas.drawImageRect(
         image,
         srcRect,
-        const Rect.fromLTWH(0, 0, outputWidth, outputHeight),
-        Paint(),
+        Rect.fromLTWH(0, 0, outputWidth, outputHeight),
+        Paint()..filterQuality = FilterQuality.high,
       );
 
       final picture = recorder.endRecording();
       final rendered = await picture.toImage(
         outputWidth.round(),
-        outputHeight.round(),
+        outputHeight.round().clamp(1, 0x7fffffff),
       );
+      picture.dispose();
       final png = await rendered.toByteData(format: ui.ImageByteFormat.png);
+      rendered.dispose();
       if (!mounted || png == null) return;
 
       Navigator.pop(
@@ -954,90 +1049,98 @@ class _AdImageEditorScreenState extends State<_AdImageEditorScreen> {
           ),
         ],
       ),
-      body: _busy || image == null
-          ? const Center(child: CircularProgressIndicator())
-          : SafeArea(
-              child: Column(
-                children: [
-                  Expanded(
-                    child: Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: AspectRatio(
-                          aspectRatio: _bannerAspectRatio,
-                          child: LayoutBuilder(
-                            builder: (context, constraints) {
-                              final viewport = Size(
-                                constraints.maxWidth,
-                                constraints.maxHeight,
-                              );
-                              _maybeInitMatrix(viewport);
-                              final child = _baseImageSize!;
+      body: !_busy && image == null
+          ? const Center(child: Text('Не удалось открыть изображение'))
+          : _busy || image == null
+              ? const Center(child: CircularProgressIndicator())
+              : SafeArea(
+                  child: Column(
+                    children: [
+                      Expanded(
+                        child: Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Builder(builder: (context) {
+                              final editor = LayoutBuilder(
+                                builder: (context, constraints) {
+                                  final viewport = Size(
+                                    constraints.maxWidth,
+                                    constraints.maxHeight,
+                                  );
+                                  _maybeInitMatrix(viewport);
+                                  final child = _baseImageSize!;
 
-                              return ClipRRect(
-                                borderRadius: BorderRadius.circular(18),
-                                child: Stack(
-                                  fit: StackFit.expand,
-                                  children: [
-                                    Container(color: Colors.black),
-                                    InteractiveViewer(
-                                      transformationController: _controller,
-                                      minScale: 1,
-                                      maxScale: _maxScale,
-                                      boundaryMargin:
-                                          const EdgeInsets.all(100000),
-                                      constrained: false,
-                                      onInteractionUpdate: (_) {
-                                        _controller.value = _clampMatrix(
-                                          _controller.value.clone(),
-                                        );
-                                      },
-                                      child: SizedBox(
-                                        width: child.width,
-                                        height: child.height,
-                                        child: RawImage(
-                                          image: image,
-                                          fit: BoxFit.fill,
-                                        ),
-                                      ),
-                                    ),
-                                    IgnorePointer(
-                                      child: DecoratedBox(
-                                        decoration: BoxDecoration(
-                                          border: Border.all(
-                                            color: Colors.white
-                                                .withValues(alpha: 0.85),
-                                            width: 2,
+                                  return ClipRRect(
+                                    borderRadius: BorderRadius.circular(18),
+                                    child: Stack(
+                                      fit: StackFit.expand,
+                                      children: [
+                                        Container(color: Colors.black),
+                                        InteractiveViewer(
+                                          transformationController: _controller,
+                                          minScale: 1,
+                                          maxScale: _maxScale,
+                                          boundaryMargin:
+                                              const EdgeInsets.all(100000),
+                                          constrained: false,
+                                          onInteractionUpdate: (_) {
+                                            _controller.value = _clampMatrix(
+                                              _controller.value.clone(),
+                                            );
+                                          },
+                                          child: SizedBox(
+                                            width: child.width,
+                                            height: child.height,
+                                            child: RawImage(
+                                              image: image,
+                                              fit: BoxFit.fill,
+                                            ),
                                           ),
                                         ),
-                                      ),
+                                        if (widget.isTopBanner)
+                                          const TopBannerSafeZoneOverlay(),
+                                        IgnorePointer(
+                                          child: DecoratedBox(
+                                            decoration: BoxDecoration(
+                                              border: Border.all(
+                                                color: Colors.white
+                                                    .withValues(alpha: 0.85),
+                                                width: 2,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                  ],
-                                ),
+                                  );
+                                },
                               );
-                            },
+                              return widget.isTopBanner
+                                  ? HomeBannerPreview(child: editor)
+                                  : AspectRatio(
+                                      aspectRatio: widget.aspectRatio,
+                                      child: editor);
+                            }),
                           ),
                         ),
                       ),
-                    ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                        child: Text(
+                          'Раздвинь пальцами, чтобы увеличить фото, и подвигай его так, как оно должно выглядеть в рекламной карточке.',
+                          style: TextStyle(
+                              color: Theme.of(context).colorScheme.outline),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ],
                   ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                    child: Text(
-                      'Раздвинь пальцами, чтобы увеличить фото, и подвигай его так, как оно должно выглядеть в рекламной карточке.',
-                      style: TextStyle(
-                          color: Theme.of(context).colorScheme.outline),
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+                ),
       bottomNavigationBar: SafeArea(
         top: false,
         minimum: const EdgeInsets.fromLTRB(16, 8, 16, 16),
         child: FilledButton.icon(
-          onPressed: (_busy || _exporting) ? null : _applyCrop,
+          onPressed: (_busy || _exporting || image == null) ? null : _applyCrop,
           icon: _exporting
               ? const SizedBox(
                   width: 16,

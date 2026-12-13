@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:ui' as ui;
 import 'dart:math' as math;
 
 import 'package:atta/src/services/api/api_exception.dart';
@@ -25,8 +26,8 @@ class PreparedImage {
 
 class ImagePreparationService {
   static const int chatMaxBytes = 2 * 1024 * 1024;
-  static const int listingTargetBytes = 5 * 1024 * 1024;
-  static const int listingHardMaxBytes = 5 * 1024 * 1024;
+  static const int listingTargetBytes = 500 * 1024;
+  static const int listingHardMaxBytes = 800 * 1024;
   static const int avatarMaxBytes = 500 * 1024;
   static const int avatarTargetBytes = 300 * 1024;
   static const Set<String> _supportedMimeTypes = <String>{
@@ -59,18 +60,72 @@ class ImagePreparationService {
     );
   }
 
+  static Future<void> _listingQueue = Future<void>.value();
+
   Future<PreparedImage> prepareListingImage(File file) {
-    return _prepareImageFile(
-      file,
-      targetBytes: listingTargetBytes,
-      maxBytes: listingHardMaxBytes,
-      maxDimension: 1920,
-      minQuality: 75,
-      maxQuality: 85,
-      squareCrop: false,
-      tooLargeMessage: 'Фото слишком большое. Попробуйте другое фото.',
-      debugLabel: 'listing',
-    );
+    final work = _listingQueue.then((_) => _prepareListing(file));
+    _listingQueue = work.then<void>((_) {}, onError: (Object _) {});
+    return work;
+  }
+
+  Future<PreparedImage> _prepareListing(File file) async {
+    var bytes = await file.readAsBytes();
+    var name = file.path.split(Platform.pathSeparator).last;
+    if (_looksLikeHeicOrHeif(bytes) ||
+        RegExp(r'\.hei[cf]$', caseSensitive: false).hasMatch(name)) {
+      final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+      try {
+        final descriptor = await ui.ImageDescriptor.encoded(buffer);
+        try {
+          final longest = math.max(descriptor.width, descriptor.height);
+          if (longest <= 1920 && bytes.length <= listingHardMaxBytes) {
+            final ext =
+                _detectExtension(name, bytes) == 'heif' ? 'heif' : 'heic';
+            return PreparedImage(
+                bytes: bytes,
+                fileName: _renameFile(name, ext),
+                contentType: 'image/$ext',
+                originalBytes: bytes.length,
+                compressedBytes: bytes.length);
+          }
+          final codec = await descriptor.instantiateCodec(
+            targetWidth: (descriptor.width * math.min(1, 1920 / longest))
+                .round()
+                .clamp(1, 1920),
+          );
+          try {
+            final frame = await codec.getNextFrame();
+            try {
+              final png =
+                  await frame.image.toByteData(format: ui.ImageByteFormat.png);
+              if (png == null)
+                throw const ApiException('Не удалось обработать фото.');
+              bytes =
+                  png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes);
+              name = 'listing.png';
+            } finally {
+              frame.image.dispose();
+            }
+          } finally {
+            codec.dispose();
+          }
+        } finally {
+          descriptor.dispose();
+        }
+      } finally {
+        buffer.dispose();
+      }
+    }
+    return _prepareImageBytes(bytes,
+        fileName: name,
+        targetBytes: listingTargetBytes,
+        maxBytes: listingHardMaxBytes,
+        maxDimension: 1920,
+        minQuality: 78,
+        maxQuality: 94,
+        squareCrop: false,
+        tooLargeMessage: 'Фото слишком большое.',
+        debugLabel: 'listing');
   }
 
   Future<PreparedImage> prepareNotificationImage(File file) {
@@ -219,6 +274,24 @@ class ImagePreparationService {
         'Поддерживаются только JPEG, PNG, WEBP и HEIC/HEIF фото.',
       );
     }
+    if (debugLabel == 'listing' &&
+        originalBytes.length <= maxBytes &&
+        _supportedMimeTypes.contains(mimeType)) {
+      final info =
+          img.findDecoderForData(originalBytes)?.startDecode(originalBytes);
+      if (info != null &&
+          info.width > 0 &&
+          info.height > 0 &&
+          info.width <= maxDimension &&
+          info.height <= maxDimension) {
+        return PreparedImage(
+            bytes: originalBytes,
+            fileName: fileName,
+            contentType: mimeType,
+            originalBytes: originalBytes.length,
+            compressedBytes: originalBytes.length);
+      }
+    }
     img.Image? decoded;
     try {
       decoded = img.decodeImage(originalBytes);
@@ -226,7 +299,8 @@ class ImagePreparationService {
       decoded = null;
     }
     if (decoded == null) {
-      if ((extension == 'heic' || extension == 'heif') &&
+      if (debugLabel != 'listing' &&
+          (extension == 'heic' || extension == 'heif') &&
           _looksLikeHeicOrHeif(originalBytes)) {
         if (originalBytes.length > maxBytes) {
           throw ApiException(
@@ -262,6 +336,7 @@ class ImagePreparationService {
       );
     }
 
+    if (debugLabel == 'listing') decoded = img.bakeOrientation(decoded);
     var working = squareCrop ? _squareCrop(decoded) : decoded;
     working = _resizeIfNeeded(working, maxDimension);
 
@@ -279,9 +354,14 @@ class ImagePreparationService {
     }
 
     var resizeDimension = maxDimension;
-    final minimumDimension = squareCrop ? 320 : 1280;
-    while (
-        bestBytes.length > targetBytes && resizeDimension > minimumDimension) {
+    final minimumDimension = squareCrop
+        ? 320
+        : debugLabel == 'listing'
+            ? 640
+            : 1280;
+    final resizeThreshold = debugLabel == 'listing' ? maxBytes : targetBytes;
+    while (bestBytes.length > resizeThreshold &&
+        resizeDimension > minimumDimension) {
       resizeDimension = math.max(minimumDimension, resizeDimension - 160);
       working = _resizeIfNeeded(
         squareCrop ? _squareCrop(decoded) : decoded,

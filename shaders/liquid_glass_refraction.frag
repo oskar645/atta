@@ -11,11 +11,12 @@ void main() {
   uv.y = 1.0 - uv.y;
 #endif
 
-  // Preserve the center. A small inward shift near the rim imitates the
-  // curved edge of a clear glass lens without blur or animated uniforms.
-  vec2 from_center = uv - vec2(0.5);
-  vec2 edge = smoothstep(vec2(0.31, 0.24), vec2(0.50, 0.50), abs(from_center));
-  float rim = max(edge.x, edge.y);
-  vec2 shifted = clamp(uv - from_center * (0.010 * rim), vec2(0.0), vec2(1.0));
+  // Measure distance from the capsule's axis so the lens follows its round ends.
+  vec2 p = (uv - 0.5) * u_size;
+  float radius = 0.5 * u_size.y;
+  float half_axis = max(0.0, 0.5 * u_size.x - radius);
+  vec2 radial = p - vec2(clamp(p.x, -half_axis, half_axis), 0.0);
+  float rim = smoothstep(0.82, 1.0, length(radial) / radius);
+  vec2 shifted = clamp(uv - radial * (0.055 * rim) / u_size, vec2(0.0), vec2(1.0));
   frag_color = texture(u_backdrop, shifted);
 }

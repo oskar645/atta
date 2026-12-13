@@ -90,7 +90,7 @@ class _MainShellState extends State<MainShell> {
     if (kIsWeb ||
         defaultTargetPlatform != TargetPlatform.iOS ||
         !ui.ImageFilter.isShaderFilterSupported ||
-        const bool.fromEnvironment('ATTA_DISABLE_GLASS_REFRACTION')) {
+        !const bool.fromEnvironment('ATTA_ENABLE_GLASS_REFRACTION')) {
       return;
     }
     try {
@@ -109,7 +109,7 @@ class _MainShellState extends State<MainShell> {
   static const _fav = Colors.red;
   static const _listings = Colors.blue;
   static const _msgs = Colors.blue;
-  static const _profile = Color.fromARGB(221, 2, 71, 23);
+  static const _profile = Color(0xFF45A964);
 
   @override
   void initState() {
@@ -318,8 +318,11 @@ class _MainShellState extends State<MainShell> {
 
     const navigationBorderRadius = BorderRadius.all(Radius.circular(28));
     final navigationGlassColor = theme.brightness == Brightness.light
-        ? const Color(0xFF080D14).withValues(alpha: 0.50)
-        : const Color(0xFF05080D).withValues(alpha: 0.30);
+        ? const Color(0xFF5C5F65).withValues(alpha: 0.93)
+        : const Color(0xFF54575D).withValues(alpha: 0.93);
+    final navigationFill = _glassShader == null
+        ? navigationGlassColor
+        : Color.alphaBlend(const Color(0x187F8286), navigationGlassColor);
     final navigationGlassEdgeColor = Colors.white.withValues(
       alpha: theme.brightness == Brightness.light ? 0.24 : 0.18,
     );
@@ -328,15 +331,16 @@ class _MainShellState extends State<MainShell> {
       labelTextStyle: WidgetStateProperty.resolveWith<TextStyle?>((states) {
         final selected = states.contains(WidgetState.selected);
         return TextStyle(
-          fontSize: (MediaQuery.sizeOf(context).width / 34)
-              .clamp(9.0, 10.5)
+          fontSize: ((MediaQuery.sizeOf(context).width - 16) / 33)
+              .clamp(8.0, 10.5)
               .toDouble(),
           fontWeight: FontWeight.w400,
           height: 1.2,
-          color: selected ? Colors.white : Colors.white.withValues(alpha: 0.82),
+          color: selected ? Colors.white : Colors.white.withValues(alpha: 0.90),
         );
       }),
       height: 58,
+      labelPadding: EdgeInsets.zero,
       indicatorColor: Colors.transparent,
     );
 
@@ -502,7 +506,9 @@ class _MainShellState extends State<MainShell> {
                         'main_shell_bottom_navigation_safe_area',
                       ),
                       top: false,
-                      minimum: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                      minimum: EdgeInsets.fromLTRB(8, 0, 8,
+                        !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+                            ? MediaQuery.paddingOf(context).bottom + 8 : 8),
                       child: ClipRRect(
                         key: const Key(
                           'main_shell_bottom_navigation_surface',
@@ -519,7 +525,27 @@ class _MainShellState extends State<MainShell> {
                                 'main_shell_bottom_navigation_glass',
                               ),
                               decoration: BoxDecoration(
-                                color: navigationGlassColor,
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  stops: const [0, 0.18, 0.51, 0.69, 1],
+                                  colors: [
+                                    Color.alphaBlend(
+                                      const Color(0x32FFFFFF),
+                                      navigationFill,
+                                    ),
+                                    navigationFill,
+                                    Color.alphaBlend(
+                                      const Color(0x0CFFFFFF),
+                                      navigationFill,
+                                    ),
+                                    navigationFill,
+                                    Color.alphaBlend(
+                                      const Color(0x14000000),
+                                      navigationFill,
+                                    ),
+                                  ],
+                                ),
                                 borderRadius: navigationBorderRadius,
                                 border: Border.all(
                                   color: navigationGlassEdgeColor,
@@ -528,105 +554,107 @@ class _MainShellState extends State<MainShell> {
                               ),
                               child: NavigationBarTheme(
                                 data: navTheme,
-                                child: NavigationBar(
-                                  selectedIndex: _i,
-                                  onDestinationSelected: _onDestinationSelected,
-                                  destinations: [
-                                    NavigationDestination(
-                                      icon: _animatedNavIcon(
-                                        index: 0,
-                                        icon:
-                                            _navIcon(AttaBottomNavGlyph.search),
-                                      ),
-                                      selectedIcon: _animatedNavIcon(
-                                        index: 0,
-                                        icon: _navIcon(
-                                          AttaBottomNavGlyph.search,
-                                          color: _search,
+                                child: _SlidingGlassNavigation(
+                                  bar: NavigationBar(
+                                    selectedIndex: _i,
+                                    onDestinationSelected: _onDestinationSelected,
+                                    destinations: [
+                                      NavigationDestination(
+                                        icon: _animatedNavIcon(
+                                          index: 0,
+                                          icon:
+                                              _navIcon(AttaBottomNavGlyph.home),
                                         ),
-                                      ),
-                                      label: 'Поиск',
-                                    ),
-                                    NavigationDestination(
-                                      icon: _dotIcon(
-                                        _animatedNavIcon(
-                                          index: 1,
+                                        selectedIcon: _animatedNavIcon(
+                                          index: 0,
                                           icon: _navIcon(
-                                            AttaBottomNavGlyph.favorites,
+                                            AttaBottomNavGlyph.home,
+                                            color: _search,
                                           ),
                                         ),
-                                        hasSavedSearchAlerts,
+                                        label: 'Главная',
                                       ),
-                                      selectedIcon: _dotIcon(
-                                        _animatedNavIcon(
-                                          index: 1,
+                                      NavigationDestination(
+                                        icon: _dotIcon(
+                                          _animatedNavIcon(
+                                            index: 1,
+                                            icon: _navIcon(
+                                              AttaBottomNavGlyph.favorites,
+                                            ),
+                                          ),
+                                          hasSavedSearchAlerts,
+                                        ),
+                                        selectedIcon: _dotIcon(
+                                          _animatedNavIcon(
+                                            index: 1,
+                                            icon: _navIcon(
+                                              AttaBottomNavGlyph.favorites,
+                                              color: _fav,
+                                            ),
+                                          ),
+                                          hasSavedSearchAlerts,
+                                        ),
+                                        label: 'Избранное',
+                                      ),
+                                      NavigationDestination(
+                                        icon: _animatedNavIcon(
+                                          index: 2,
                                           icon: _navIcon(
-                                            AttaBottomNavGlyph.favorites,
-                                            color: _fav,
+                                              AttaBottomNavGlyph.listings),
+                                        ),
+                                        selectedIcon: _animatedNavIcon(
+                                          index: 2,
+                                          icon: _navIcon(
+                                            AttaBottomNavGlyph.listings,
+                                            color: _listings,
                                           ),
                                         ),
-                                        hasSavedSearchAlerts,
+                                        label: 'Объявления',
                                       ),
-                                      label: 'Избранное',
-                                    ),
-                                    NavigationDestination(
-                                      icon: _animatedNavIcon(
-                                        index: 2,
-                                        icon: _navIcon(
-                                            AttaBottomNavGlyph.listings),
-                                      ),
-                                      selectedIcon: _animatedNavIcon(
-                                        index: 2,
-                                        icon: _navIcon(
-                                          AttaBottomNavGlyph.listings,
-                                          color: _listings,
-                                        ),
-                                      ),
-                                      label: 'Объявления',
-                                    ),
-                                    NavigationDestination(
-                                      icon: msgIcon(
-                                        _animatedNavIcon(
-                                          index: 3,
-                                          icon: _navIcon(
-                                            AttaBottomNavGlyph.messages,
+                                      NavigationDestination(
+                                        icon: msgIcon(
+                                          _animatedNavIcon(
+                                            index: 3,
+                                            icon: _navIcon(
+                                              AttaBottomNavGlyph.messages,
+                                            ),
                                           ),
                                         ),
-                                      ),
-                                      selectedIcon: msgIcon(
-                                        _animatedNavIcon(
-                                          index: 3,
-                                          icon: _navIcon(
-                                            AttaBottomNavGlyph.messages,
-                                            color: _msgs,
+                                        selectedIcon: msgIcon(
+                                          _animatedNavIcon(
+                                            index: 3,
+                                            icon: _navIcon(
+                                              AttaBottomNavGlyph.messages,
+                                              color: _msgs,
+                                            ),
                                           ),
                                         ),
+                                        label: 'Сообщения',
                                       ),
-                                      label: 'Сообщения',
-                                    ),
-                                    NavigationDestination(
-                                      icon: _dotIcon(
-                                        _animatedNavIcon(
-                                          index: 4,
-                                          icon: _navIcon(
-                                            AttaBottomNavGlyph.profile,
+                                      NavigationDestination(
+                                        icon: _dotIcon(
+                                          _animatedNavIcon(
+                                            index: 4,
+                                            icon: _navIcon(
+                                              AttaBottomNavGlyph.profile,
+                                            ),
                                           ),
+                                          hasAdminAlert,
                                         ),
-                                        hasAdminAlert,
-                                      ),
-                                      selectedIcon: _dotIcon(
-                                        _animatedNavIcon(
-                                          index: 4,
-                                          icon: _navIcon(
-                                            AttaBottomNavGlyph.profile,
-                                            color: _profile,
+                                        selectedIcon: _dotIcon(
+                                          _animatedNavIcon(
+                                            index: 4,
+                                            icon: _navIcon(
+                                              AttaBottomNavGlyph.profile,
+                                              color: _profile,
+                                            ),
                                           ),
+                                          hasAdminAlert,
                                         ),
-                                        hasAdminAlert,
+                                        label: 'Профиль',
                                       ),
-                                      label: 'Профиль',
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -676,6 +704,53 @@ class _MainShellState extends State<MainShell> {
         ),
       ),
       bottomNavigationBar: wideWeb ? null : navigation,
+    );
+  }
+}
+
+class _SlidingGlassNavigation extends StatelessWidget {
+  const _SlidingGlassNavigation({required this.bar});
+
+  final NavigationBar bar;
+
+  @override
+  Widget build(BuildContext context) {
+    final direction = Directionality.of(context) == TextDirection.rtl ? -1 : 1;
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: IgnorePointer(
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: FractionallySizedBox(
+                widthFactor: 1 / bar.destinations.length,
+                heightFactor: 1,
+                child: AnimatedSlide(
+                  offset: Offset((direction * bar.selectedIndex).toDouble(), 0),
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 400),
+                  curve: Curves.easeInOutSine,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 4),
+                    child: RepaintBoundary(
+                      child: DecoratedBox(
+                        key: const ValueKey('bottom_navigation_capsule'),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(24),
+                          color: Colors.black,
+                          border: Border.all(color: const Color(0x55FFFFFF), width: 0.8),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        bar,
+      ],
     );
   }
 }

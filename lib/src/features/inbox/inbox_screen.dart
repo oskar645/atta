@@ -243,12 +243,22 @@ class _InboxScreenState extends State<InboxScreen> {
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
                       child: SegmentedButton<bool>(
-                        style: ButtonStyle(
+                        showSelectedIcon: false,
+                        style: SegmentedButton.styleFrom(
+                          backgroundColor:
+                              Theme.of(context).colorScheme.surface,
+                          foregroundColor:
+                              Theme.of(context).colorScheme.onSurface,
+                          selectedBackgroundColor:
+                              Theme.of(context).colorScheme.onSurface,
+                          selectedForegroundColor:
+                              Theme.of(context).colorScheme.surface,
+                          side: BorderSide(
+                              color:
+                                  Theme.of(context).colorScheme.outlineVariant),
                           visualDensity: VisualDensity.compact,
-                          padding: WidgetStateProperty.all(
-                            const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 6),
-                          ),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 8),
                         ),
                         segments: const [
                           ButtonSegment<bool>(value: false, label: Text('Все')),

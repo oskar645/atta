@@ -265,6 +265,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  Widget _settingIcon(IconData icon, Color color) {
+    return Container(
+      width: 36,
+      height: 36,
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.13),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      alignment: Alignment.center,
+      child: Icon(icon, size: 20, color: color),
+    );
+  }
+
   Widget _tile({
     required IconData icon,
     required String title,
@@ -282,7 +295,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
           ),
-          leading: Icon(icon, color: iconColor),
+          leading: _settingIcon(icon, iconColor ?? const Color(0xFF5289CF)),
           title: Text(title, style: TextStyle(color: titleColor)),
           subtitle: subtitle == null ? null : Text(subtitle),
           trailing: trailing ?? const Icon(Icons.chevron_right),
@@ -398,7 +411,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 borderRadius: 18,
                 child: AttaIosSwitchTheme(
                   child: SwitchListTile(
-                    secondary: const Icon(Icons.notifications_active_outlined),
+                    secondary: _settingIcon(Icons.notifications_active_rounded,
+                        const Color(0xFF5289CF)),
                     title: const Text('Push-уведомления'),
                     subtitle: const Text('Сообщения и события ATTA'),
                     value: _pushEnabled,
@@ -413,7 +427,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               borderRadius: 18,
               child: AttaIosSwitchTheme(
                 child: SwitchListTile(
-                  secondary: const Icon(Icons.campaign_outlined),
+                  secondary: _settingIcon(
+                      Icons.campaign_rounded, const Color(0xFFB77736)),
                   title: const Text('Рекламные уведомления'),
                   subtitle: const Text(
                     'Акции, новости и предложения ATTA',
@@ -426,7 +441,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           _tile(
-            icon: Icons.notifications_none,
+            icon: Icons.notifications_rounded,
+            iconColor: const Color(0xFF9376CE),
             title: 'Уведомления',
             subtitle: 'Общие и личные уведомления',
             onTap: () {
@@ -438,7 +454,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             },
           ),
           _tile(
-            icon: Icons.help_outline,
+            icon: Icons.support_agent_rounded,
+            iconColor: const Color(0xFF279579),
             title: 'Поддержка',
             subtitle: 'Задать вопрос',
             onTap: () {
@@ -450,7 +467,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             },
           ),
           _tile(
-            icon: Icons.info_outline,
+            icon: Icons.info_rounded,
+            iconColor: const Color(0xFF5289CF),
             title: 'О приложении',
             subtitle: 'Версия и правила',
             onTap: () {

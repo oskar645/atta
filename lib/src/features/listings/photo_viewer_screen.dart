@@ -72,25 +72,30 @@ class _PhotoViewerScreenState extends State<PhotoViewerScreen> {
             final localPath = url.startsWith('file://')
                 ? url.replaceFirst('file://', '')
                 : (rawUrl.startsWith('/') ? rawUrl : null);
-            return InteractiveViewer(
-              minScale: 1,
-              maxScale: 4,
-              child: SizedBox.expand(
-                key: const ValueKey('photo_viewer_image_viewport'),
-                child: localPath != null
-                    ? Image.file(
-                        File(localPath),
-                        fit: BoxFit.contain,
-                        alignment: _photoAlignment,
-                        errorBuilder: (_, __, ___) => const Center(
-                          child: Icon(
-                            Icons.broken_image_outlined,
-                            color: Colors.white70,
-                            size: 52,
+            return Padding(
+              padding: widget.photoUrls.length > 1
+                  ? const EdgeInsets.symmetric(horizontal: 4)
+                  : EdgeInsets.zero,
+              child: InteractiveViewer(
+                minScale: 1,
+                maxScale: 4,
+                child: SizedBox.expand(
+                  key: const ValueKey('photo_viewer_image_viewport'),
+                  child: localPath != null
+                      ? Image.file(
+                          File(localPath),
+                          fit: BoxFit.contain,
+                          alignment: _photoAlignment,
+                          errorBuilder: (_, __, ___) => const Center(
+                            child: Icon(
+                              Icons.broken_image_outlined,
+                              color: Colors.white70,
+                              size: 52,
+                            ),
                           ),
-                        ),
-                      )
-                    : _networkPhoto(url),
+                        )
+                      : _networkPhoto(url),
+                ),
               ),
             );
           },

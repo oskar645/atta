@@ -138,6 +138,27 @@ void main() {
     expect(second.hasMore, isFalse);
     expect(api.listCalls, 1);
   });
+  test('startup reads one page and scrolling fetches older views', () async {
+    final storage = TokenStorage();
+    await storage.saveSession(
+      accessToken: 'access-1',
+      refreshToken: 'refresh-1',
+      currentUser: const AuthUser(uid: 'user-1'),
+    );
+    final api = _FakeViewedListingsApi(
+      listedIds: List.generate(120, (i) => 'server-$i'),
+    );
+    final service = ListingHistoryService(tokenStorage: storage, api: api);
+    await service.activateSession();
+    final first = await service.getViewedListingsPage();
+    expect(api.listCalls, 1);
+    expect(first.ids.last, 'server-49');
+    final second =
+        await service.getViewedListingsPage(cursor: first.nextCursor);
+    expect(second.ids.first, 'server-50');
+    expect(service.hasViewed('server-50'), isTrue);
+    expect(api.listCalls, 2);
+  });
 }
 
 class _FakeViewedListingsApi extends ViewedListingsApi {
@@ -160,8 +181,13 @@ class _FakeViewedListingsApi extends ViewedListingsApi {
     final user = await storage.readCurrentUser();
     final uid = user?.uid ?? '';
     final ids = _listedIdsByUser?[uid] ?? _listedIds ?? const <String>[];
+    final start = int.tryParse(cursor ?? '') ?? 0;
+    final end = (start + (limit ?? 50)).clamp(0, ids.length);
     return <String, dynamic>{
+      'hasMore': end < ids.length,
+      'nextCursor': end < ids.length ? '$end' : null,
       'items': ids
+          .sublist(start, end)
           .map(
             (id) => <String, dynamic>{
               'listing_id': id,

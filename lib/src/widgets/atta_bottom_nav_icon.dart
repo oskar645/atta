@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-enum AttaBottomNavGlyph { search, favorites, listings, messages, profile }
+enum AttaBottomNavGlyph { home, search, favorites, listings, messages, profile }
 
 class AttaBottomNavIcon extends StatelessWidget {
   const AttaBottomNavIcon({
@@ -8,24 +8,27 @@ class AttaBottomNavIcon extends StatelessWidget {
     required this.glyph,
     required this.color,
     required this.size,
+    this.strokeWidth = 2.15,
   });
 
   final AttaBottomNavGlyph glyph;
   final Color color;
   final double size;
+  final double strokeWidth;
 
   @override
   Widget build(BuildContext context) => CustomPaint(
         size: Size.square(size),
-        painter: _GlyphPainter(glyph, color),
+        painter: _GlyphPainter(glyph, color, strokeWidth),
       );
 }
 
 class _GlyphPainter extends CustomPainter {
-  const _GlyphPainter(this.glyph, this.color);
+  const _GlyphPainter(this.glyph, this.color, this.strokeWidth);
 
   final AttaBottomNavGlyph glyph;
   final Color color;
+  final double strokeWidth;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -34,12 +37,25 @@ class _GlyphPainter extends CustomPainter {
     final path = Path();
     Path? accent;
     switch (glyph) {
+      case AttaBottomNavGlyph.home:
+        path.moveTo(2.5, 10.5);
+        path.lineTo(12, 2.75);
+        path.lineTo(21.5, 10.5);
+        path.moveTo(4.5, 9);
+        path.lineTo(4.5, 19.5);
+        path.quadraticBezierTo(4.5, 21, 6, 21);
+        path.lineTo(18, 21);
+        path.quadraticBezierTo(19.5, 21, 19.5, 19.5);
+        path.lineTo(19.5, 9);
+        path.moveTo(9.25, 21);
+        path.lineTo(9.25, 14.5);
+        path.quadraticBezierTo(9.25, 13.5, 10.25, 13.5);
+        path.lineTo(13.75, 13.5);
+        path.quadraticBezierTo(14.75, 13.5, 14.75, 14.5);
+        path.lineTo(14.75, 21);
       case AttaBottomNavGlyph.search:
-        path.addRRect(RRect.fromRectAndRadius(
-          const Rect.fromLTRB(2.5, 2.5, 18, 18),
-          const Radius.circular(5.5),
-        ));
-        path.moveTo(16.7, 16.7);
+        path.addOval(const Rect.fromLTRB(2.5, 2.5, 18, 18));
+        path.moveTo(15.73, 15.73);
         path.lineTo(22, 22);
       case AttaBottomNavGlyph.favorites:
         path.moveTo(12, 21);
@@ -48,11 +64,6 @@ class _GlyphPainter extends CustomPainter {
         path.cubicTo(15.7, 2.1, 22, 3.3, 22, 8.8);
         path.cubicTo(22, 14.5, 15, 19, 12, 21);
         path.close();
-        accent = Path()
-          ..addRRect(RRect.fromRectAndRadius(
-            const Rect.fromLTWH(17.3, 3, 5, 4.7),
-            const Radius.circular(1.5),
-          ));
       case AttaBottomNavGlyph.listings:
         path.moveTo(6, 2);
         path.lineTo(14.5, 2);
@@ -96,15 +107,10 @@ class _GlyphPainter extends CustomPainter {
         path.moveTo(2.5, 21);
         path.cubicTo(3.9, 15, 9.3, 13.8, 12, 13.8);
         path.cubicTo(17, 13.8, 21.4, 16.2, 21.4, 21);
-        accent = Path()
-          ..addRRect(RRect.fromRectAndRadius(
-            const Rect.fromLTWH(17.5, 15.1, 4.4, 4),
-            const Radius.circular(1.3),
-          ));
     }
     final stroke = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.15
+      ..strokeWidth = strokeWidth
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     canvas.drawPath(
@@ -124,5 +130,7 @@ class _GlyphPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_GlyphPainter oldDelegate) =>
-      glyph != oldDelegate.glyph || color != oldDelegate.color;
+      glyph != oldDelegate.glyph ||
+      color != oldDelegate.color ||
+      strokeWidth != oldDelegate.strokeWidth;
 }

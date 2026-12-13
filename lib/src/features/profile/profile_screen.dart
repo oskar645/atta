@@ -627,6 +627,8 @@ class _ProfileScreenState extends State<ProfileScreen>
                                   key: const Key('profile_avatar_tap_target'),
                                   tooltip: 'Изменить фото профиля',
                                   style: IconButton.styleFrom(
+                                    backgroundColor: const Color(0xFF176BCE),
+                                    foregroundColor: Colors.white,
                                     fixedSize: const Size(34, 34),
                                     minimumSize: const Size(34, 34),
                                     padding: EdgeInsets.zero,
@@ -782,7 +784,8 @@ class _ProfileScreenState extends State<ProfileScreen>
                         const _ProfileWalletTile(),
                         const SizedBox(height: 10),
                         _ProfileActionSurface(
-                          leading: const Icon(Icons.settings_outlined),
+                          leading: const Icon(Icons.settings_rounded,
+                              color: Color(0xFF5289CF)),
                           title: const Text('Настройки'),
                           onTap: () {
                             Navigator.of(context).push(
@@ -793,7 +796,8 @@ class _ProfileScreenState extends State<ProfileScreen>
                         ),
                         const SizedBox(height: 10),
                         _ProfileActionSurface(
-                          leading: const Icon(Icons.person_add_alt_1_outlined),
+                          leading: const Icon(Icons.person_add_alt_1_rounded,
+                              color: Color(0xFF279579)),
                           title: const Text('Пригласить друга'),
                           subtitle:
                               const Text('Поделиться ссылкой на мой профиль'),
@@ -806,7 +810,8 @@ class _ProfileScreenState extends State<ProfileScreen>
                         ),
                         const SizedBox(height: 10),
                         _ProfileActionSurface(
-                          leading: const Icon(Icons.dark_mode_outlined),
+                          leading: const Icon(Icons.dark_mode_rounded,
+                              color: Color(0xFF9376CE)),
                           title: const Text('Тёмная тема'),
                           trailing: AttaIosSwitchTheme(
                             child: Switch(
@@ -830,7 +835,8 @@ class _ProfileScreenState extends State<ProfileScreen>
                                   clipBehavior: Clip.none,
                                   children: [
                                     const Icon(
-                                        Icons.admin_panel_settings_outlined),
+                                        Icons.admin_panel_settings_rounded,
+                                        color: Color(0xFFC67D37)),
                                     if (hasAlert)
                                       const Positioned(
                                         right: -2,
@@ -1365,7 +1371,7 @@ class _ProfileWalletCard extends StatelessWidget {
                         Row(
                           children: [
                             const Icon(
-                              Icons.account_balance_wallet_rounded,
+                              Icons.wallet_rounded,
                               color: accent,
                             ),
                             const SizedBox(width: 16),
@@ -1394,7 +1400,7 @@ class _ProfileWalletCard extends StatelessWidget {
                   child: Row(
                     children: [
                       const Icon(
-                        Icons.account_balance_wallet_rounded,
+                        Icons.wallet_rounded,
                         color: accent,
                       ),
                       const SizedBox(width: 16),

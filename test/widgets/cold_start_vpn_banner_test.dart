@@ -48,14 +48,28 @@ void main() {
     await tester.pump(const Duration(milliseconds: 320));
 
     expect(find.text(title), findsOneWidget);
-    expect(find.text('Если есть проблемы с загрузкой, отключите VPN'),
-        findsOneWidget);
+    final subtitle = find.text('Если есть проблемы с загрузкой, отключите VPN');
+    expect(subtitle, findsOneWidget);
+    final narrowBannerHeight = tester.getSize(find.byType(ColdStartVpnBanner)).height;
+    final narrowSubtitle = tester.getRect(subtitle);
+    expect(narrowSubtitle.right, lessThanOrEqualTo(320 - 12 - 14));
+    for (final finder in [find.text(title), subtitle]) {
+      final text = tester.widget<Text>(finder);
+      expect(text.maxLines, 1);
+      expect(text.softWrap, isFalse);
+    }
+
+    tester.view.physicalSize = const Size(430, 568);
+    await tester.pump();
+    expect(tester.getRect(subtitle).height, greaterThan(narrowSubtitle.height));
+    expect(tester.getSize(find.byType(ColdStartVpnBanner)).height,
+        greaterThanOrEqualTo(narrowBannerHeight));
 
     expect(tester.getTopLeft(find.byKey(searchKey)).dy, initialSearchTop);
     expect(tester.getTopLeft(find.text(title)).dy, greaterThanOrEqualTo(20));
     expect(
       tester.getBottomLeft(find.byType(ColdStartVpnBanner)).dy,
-      greaterThan(initialSearchTop),
+      lessThan(initialSearchTop),
     );
     expect(tester.takeException(), isNull);
 

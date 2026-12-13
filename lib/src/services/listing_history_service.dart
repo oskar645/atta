@@ -18,6 +18,9 @@ class ListingHistoryService extends ChangeNotifier {
 
   final Set<String> _viewedIds = <String>{};
   bool _loaded = false;
+  bool _hasCompleteHistory = false;
+  ViewedListingsPage? _recentPage;
+  int _sessionRevision = 0;
   final TokenStorage _storage;
   final ViewedListingsApi _viewedListingsApi;
   Future<void>? _activateSessionInFlight;
@@ -45,6 +48,7 @@ class ListingHistoryService extends ChangeNotifier {
     final id = listingId.trim();
     if (id.isEmpty) return;
 
+    _recentPage = null;
     final before = _viewedIds.toList(growable: false);
     _viewedIds.remove(id);
     _viewedIds.add(id);
@@ -79,8 +83,10 @@ class ListingHistoryService extends ChangeNotifier {
     _activateSessionInFlight = future;
     try {
       await future;
-      _lastSyncedUserId = uid;
-      _lastRemoteSyncAt = DateTime.now();
+      if (identical(_activateSessionInFlight, future)) {
+        _lastSyncedUserId = uid;
+        _lastRemoteSyncAt = DateTime.now();
+      }
     } finally {
       if (identical(_activateSessionInFlight, future)) {
         _activateSessionInFlight = null;
@@ -93,12 +99,18 @@ class ListingHistoryService extends ChangeNotifier {
     String? cursor,
   }) async {
     final normalizedCursor = cursor?.trim() ?? '';
+    final recent = _recentPage;
+    if (normalizedCursor.isEmpty && limit == 50 && recent != null) {
+      return recent;
+    }
     final cacheOffset = normalizedCursor.isEmpty
         ? 0
         : normalizedCursor.startsWith('cache:')
             ? int.tryParse(normalizedCursor.substring('cache:'.length))
             : null;
-    if (_lastSyncedUserId != null && cacheOffset != null) {
+    if ((_hasCompleteHistory || normalizedCursor.startsWith('cache:')) &&
+        _lastSyncedUserId != null &&
+        cacheOffset != null) {
       final ids = viewedIdsNewestFirst;
       final start = cacheOffset.clamp(0, ids.length).toInt();
       final end = (start + limit).clamp(start, ids.length).toInt();
@@ -108,11 +120,24 @@ class ListingHistoryService extends ChangeNotifier {
         nextCursor: end < ids.length ? 'cache:$end' : null,
       );
     }
+    final revision = _sessionRevision;
     final response = await _viewedListingsApi.list(
       limit: limit,
       cursor: cursor,
     );
     final ids = _extractBackendViewedIds(response);
+    if (revision != _sessionRevision) {
+      return const ViewedListingsPage(ids: [], hasMore: false);
+    }
+    final unseen = ids.where((id) => !_viewedIds.contains(id)).toList();
+    if (unseen.isNotEmpty) {
+      final ordered = {...unseen.reversed, ..._viewedIds};
+      _viewedIds
+        ..clear()
+        ..addAll(ordered);
+      await _save();
+      notifyListeners();
+    }
     final nextCursor = _extractNextCursor(response);
     return ViewedListingsPage(
       ids: ids,
@@ -122,16 +147,19 @@ class ListingHistoryService extends ChangeNotifier {
   }
 
   Future<void> _syncSession(String uid) async {
+    final revision = _sessionRevision;
     await _loadLocal(uid: uid);
-    await _syncRemote(uid);
+    if (revision == _sessionRevision) await _syncRemote(uid);
   }
 
   Future<void> _loadLocal({String? uid}) async {
+    final revision = _sessionRevision;
     final prefs = await SharedPreferences.getInstance();
     final resolvedUid =
         uid ?? (await _storage.readCurrentUser())?.uid.trim() ?? '';
     final stored = prefs.getStringList(await _prefsKeyForUid(resolvedUid)) ??
         const <String>[];
+    if (revision != _sessionRevision) return;
     final localIds = stored
         .map((e) => e.trim())
         .where((e) => e.isNotEmpty)
@@ -150,27 +178,20 @@ class ListingHistoryService extends ChangeNotifier {
       return;
     }
     try {
-      final backendIds = <String>[];
-      final seen = <String>{};
-      String? cursor;
-      var hasMore = true;
-      while (hasMore) {
-        final response = await _viewedListingsApi.list(
-          limit: 100,
-          cursor: cursor,
-        );
-        for (final id in _extractBackendViewedIds(response)) {
-          if (seen.add(id)) backendIds.add(id);
-        }
-        cursor = _extractNextCursor(response);
-        hasMore = response['hasMore'] == true && cursor != null;
-      }
-      final mergedIds = <String>[..._viewedIds];
-      for (final id in backendIds) {
-        mergedIds.remove(id);
-        mergedIds.insert(0, id);
-      }
-      final normalized = mergedIds.toList(growable: false);
+      final revision = _sessionRevision;
+      final response = await _viewedListingsApi.list(limit: 50);
+      if (revision != _sessionRevision) return;
+      _hasCompleteHistory = response['hasMore'] != true;
+      final recent = _extractBackendViewedIds(response).toSet();
+      final cursor = _extractNextCursor(response);
+      _recentPage = !_hasCompleteHistory && cursor != null
+          ? ViewedListingsPage(
+              ids: recent.toList(), hasMore: true, nextCursor: cursor)
+          : null;
+      final normalized = [
+        ...recent.toList().reversed,
+        ..._viewedIds.where((id) => !recent.contains(id)),
+      ];
       _viewedIds
         ..clear()
         ..addAll(normalized);
@@ -204,6 +225,9 @@ class ListingHistoryService extends ChangeNotifier {
   }
 
   Future<void> resetSession() async {
+    _sessionRevision++;
+    _recentPage = null;
+    _hasCompleteHistory = false;
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(await _prefsKey());
     await prefs.remove(_legacyPrefsKey);

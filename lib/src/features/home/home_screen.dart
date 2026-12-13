@@ -52,8 +52,7 @@ import 'package:atta/src/widgets/listing_card.dart';
 import 'package:atta/src/widgets/listing_price_row.dart';
 import 'package:atta/src/widgets/listing_promotion_badges.dart';
 import 'package:atta/src/widgets/media_preview_box.dart';
-import 'package:atta/src/widgets/web_search_hint.dart';
-import 'package:atta/src/widgets/add_listing_icon_button.dart';
+import 'package:atta/src/widgets/banner_header_controls.dart';
 import 'package:atta/src/widgets/atta_cool_surface.dart';
 import 'package:atta/src/widgets/cold_start_vpn_banner.dart';
 import 'package:atta/src/widgets/category_chip_label.dart';
@@ -61,11 +60,9 @@ import 'package:atta/src/widgets/skeletons.dart';
 import 'package:atta/src/widgets/standard_search_surface.dart';
 import 'package:atta/src/widgets/top_banner_header.dart';
 import 'package:atta/src/features/showcase/showcase_all_screen.dart';
-import 'package:atta/src/features/showcase/showcase_preview_screen.dart';
 
 const Color _homeDarkBackground = Color(0xFF080C12);
 const Color _homeDarkSurface = Color(0xFF000000);
-const Color _homeDarkSearchSurface = Color(0xFF000000);
 const Color _homeDarkPrimaryText = Color(0xFFF4F6FA);
 const Color _homeDarkSecondaryText = Color(0xFFB8C5D3);
 
@@ -134,7 +131,6 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
   String _category = 'Все';
   String _subcategory = 'Все';
   String _search = '';
-  final _searchCtrl = TextEditingController();
   final GlobalKey<_HomeFeedViewState> _feedKey =
       GlobalKey<_HomeFeedViewState>();
   List<ShowcaseItem> _showcaseItems = const <ShowcaseItem>[];
@@ -269,7 +265,6 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
     _topBanners.displayBanner.removeListener(_handleTopBannerChanged);
     attaRouteObserver.unsubscribe(this);
     widget.controller?.detach();
-    _searchCtrl.dispose();
     _searchAnalytics.dispose();
     super.dispose();
   }
@@ -440,7 +435,6 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
       _onlyWithPhoto = saved.onlyWithPhoto;
       // The main feed is independent from the dedicated search results route.
       _search = '';
-      _searchCtrl.clear();
     });
     await _persistFilters();
     await _reloadFeed(reset: true);
@@ -811,7 +805,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
     await _reloadFeed(reset: false);
   }
 
-  Future<void> _openFilters() async {
+  Future<void> _openFilters({String? query}) async {
     final res = await Navigator.of(context).push<_HomeFilters>(
       MaterialPageRoute(
         builder: (_) => _FiltersScreen(
@@ -849,7 +843,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => _FilteredListingsScreen(
-          search: _search,
+          search: query ?? _search,
           filters: res,
         ),
       ),
@@ -864,7 +858,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
         builder: (_) => HomeSearchSuggestionsScreen(
           listings: context.read<ListingsService>(),
           recentSearches: recentSearches,
-          initialQuery: _searchCtrl.text,
+          onFilters: (query) => _openFilters(query: query),
         ),
       ),
     );
@@ -907,21 +901,16 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
     final user = context.read<AuthService>().currentUser;
     final isLight = Theme.of(context).brightness == Brightness.light;
     final homeSurface = isLight ? const Color(0xFFF5F8FC) : _homeDarkBackground;
-    final homeElementSurface = isLight ? Colors.white : _homeDarkSearchSurface;
     final appBarSurface =
         isLight ? Colors.white : Theme.of(context).colorScheme.surface;
     final headerSurface = _hasTopBanner ? Colors.white : appBarSurface;
     final wideWeb = WebMarketplaceLayout.isWide(context);
 
-    // Search hint in Avito-like format: "Поиск в <локация>".
-    final hint =
-        _location.trim().isEmpty ? 'Поиск по названию' : 'Поиск в $_location';
-
     return Scaffold(
       backgroundColor: homeSurface,
       appBar: AppBar(
         toolbarHeight: kIsWeb && _hasTopBanner
-            ? (AppBarTheme.of(context).toolbarHeight ?? kToolbarHeight) * 1.10
+            ? bannerToolbarHeight(context)
             : null,
         centerTitle: false,
         backgroundColor: appBarSurface,
@@ -934,8 +923,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
           builder: (context, snapshot) => ValueListenableBuilder<TopBanner?>(
             valueListenable: _topBanners.displayBanner,
             builder: (context, banner, _) => TopBannerHeaderBackground(
-              banner: banner,
-              service: _topBanners,
+              banner: banner, service: _topBanners,
             ),
           ),
         ),
@@ -1015,29 +1003,11 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
                   ],
                 ),
               );
-              return Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: headerSurface,
-                    shape: BoxShape.circle,
-                  ),
-                  child: icon,
-                ),
-              );
+              return bannerBellSurface(headerSurface, icon);
             },
           ),
-          if (!WebMarketplaceLayout.isWide(context))
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: headerSurface,
-                  shape: BoxShape.circle,
-                ),
-                child: const AddListingIconButton(),
-              ),
-            ),
+          if (!wideWeb)
+            bannerSearchButton(_openSearchSuggestions),
         ],
       ),
       body: Stack(
@@ -1077,83 +1047,6 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
                                     ),
                                   ),
                                 ],
-                              ),
-                            )
-                          else
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-                              child: StandardSearchSurface(
-                                borderRadius: 16,
-                                boxShadows: attaCoolSoftCardShadows(context),
-                                surfaceColor: homeElementSurface,
-                                borderSide: attaPlainOutline(context),
-                                child: TextField(
-                                  key: const ValueKey('home_search_field'),
-                                  controller: _searchCtrl,
-                                  readOnly: true,
-                                  onTap: _openSearchSuggestions,
-                                  textCapitalization:
-                                      TextCapitalization.sentences,
-                                  style: isLight
-                                      ? null
-                                      : const TextStyle(
-                                          color: _homeDarkPrimaryText),
-                                  textAlignVertical: TextAlignVertical.center,
-                                  onTapOutside: (_) =>
-                                      FocusScope.of(context).unfocus(),
-                                  decoration: InputDecoration(
-                                    filled: true,
-                                    fillColor: homeElementSurface,
-                                    prefixIcon: Icon(
-                                      Icons.search,
-                                      color: isLight
-                                          ? null
-                                          : _homeDarkSecondaryText,
-                                    ),
-                                    prefixIconConstraints: const BoxConstraints(
-                                      minWidth: 44,
-                                      minHeight: 44,
-                                    ),
-                                    suffixIcon: IconButton(
-                                      tooltip: 'Фильтры',
-                                      onPressed: _openFilters,
-                                      constraints:
-                                          const BoxConstraints.tightFor(
-                                        width: 44,
-                                        height: 44,
-                                      ),
-                                      padding: EdgeInsets.zero,
-                                      icon: Icon(
-                                        Icons.tune,
-                                        color: isLight
-                                            ? null
-                                            : _homeDarkSecondaryText,
-                                      ),
-                                    ),
-                                    suffixIconConstraints: const BoxConstraints(
-                                      minWidth: 44,
-                                      minHeight: 44,
-                                    ),
-                                    hintText: kIsWeb ? null : hint,
-                                    hint: kIsWeb
-                                        ? WebSearchHint(controller: _searchCtrl)
-                                        : null,
-                                    hintStyle: TextStyle(
-                                      color: isLight
-                                          ? Theme.of(context)
-                                              .colorScheme
-                                              .onSurfaceVariant
-                                              .withValues(alpha: 0.90)
-                                          : _homeDarkSecondaryText,
-                                      fontWeight: FontWeight.w400,
-                                    ),
-                                    isDense: true,
-                                    contentPadding: EdgeInsets.zero,
-                                    border: InputBorder.none,
-                                    enabledBorder: InputBorder.none,
-                                    focusedBorder: InputBorder.none,
-                                  ),
-                                ),
                               ),
                             ),
                         ],
@@ -2134,6 +2027,11 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
 
   Future<void> _openShowcaseItem(ShowcaseItem item) async {
     if (_openingShowcaseItem) return;
+    final listingId = item.listingId.trim();
+    if (listingId.isEmpty) {
+      showAppSnack(context, 'Объявление недоступно', isError: true);
+      return;
+    }
     _openingShowcaseItem = true;
     unawaited(_recordShowcaseClick(
       context.read<ShowcaseService>(),
@@ -2142,7 +2040,7 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
     try {
       await Navigator.of(context).push(
         MaterialPageRoute(
-          builder: (_) => ShowcasePreviewScreen(item: item),
+          builder: (_) => ListingDetailScreen(listingId: listingId),
         ),
       );
     } finally {

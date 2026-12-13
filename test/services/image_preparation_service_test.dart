@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:atta/src/services/image_preparation_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +20,45 @@ void main() {
       expect(prepared.contentType, 'image/png');
     } finally {
       await directory.delete(recursive: true);
+    }
+  });
+
+  test('listing reduces oversized bytes while preserving aspect ratio',
+      () async {
+    final directory =
+        await Directory.systemTemp.createTemp('atta-listing-limit-');
+    try {
+      final image = img.Image(width: 1920, height: 1280);
+      final random = Random(42);
+      for (final pixel in image) {
+        pixel.setRgb(
+            random.nextInt(256), random.nextInt(256), random.nextInt(256));
+      }
+      final bytes = img.encodeJpg(image, quality: 98);
+      expect(bytes.length, greaterThan(1024 * 1024));
+      final file =
+          await File('${directory.path}/listing.jpg').writeAsBytes(bytes);
+      final result = await ImagePreparationService().prepareListingImage(file);
+      final decoded = img.decodeJpg(result.bytes)!;
+      expect(result.bytes.length, lessThanOrEqualTo(800 * 1024));
+      expect(decoded.width, lessThanOrEqualTo(1920));
+      expect(decoded.width / decoded.height, closeTo(1.5, 0.002));
+    } finally {
+      await directory.delete(recursive: true);
+    }
+  });
+
+  test('listing reduces a long edge even when the file is small', () async {
+    final dir = await Directory.systemTemp.createTemp('atta-listing-edge-');
+    try {
+      final bytes = img.encodePng(img.Image(width: 3000, height: 900));
+      final file = await File('${dir.path}/wide.png').writeAsBytes(bytes);
+      final result = await ImagePreparationService().prepareListingImage(file);
+      final decoded = img.decodeImage(result.bytes)!;
+      expect(decoded.width, 1920);
+      expect(decoded.height, 576);
+    } finally {
+      await dir.delete(recursive: true);
     }
   });
 

@@ -1,4 +1,9 @@
-import 'dart:typed_data';
+import '../../services/banner_image_preparation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/cupertino.dart'
+    show CupertinoDatePicker, CupertinoDatePickerMode;
+import 'admin_ads_tab.dart' show cropTopBannerPhoto;
+import 'top_banner_preview.dart';
 import 'package:atta/src/widgets/atta_refresh_indicator.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -89,7 +94,7 @@ class _State extends State<AdminTopBannersTab> {
                                 Center(child: Text('Изображение не загружено')))
                         : MediaPreviewBox(
                             imageUrl: b.imageUrl,
-                            categoryHint: 'feed-ads',
+                            categoryHint: 'top-banners',
                             borderRadius: 0,
                             alignment: Alignment(0, b.imageAlignmentY),
                           ))),
@@ -198,7 +203,6 @@ class _EditorState extends State<_Editor> {
       DateTime.now().add(const Duration(days: 7));
   late double imageAlignmentY = widget.existing?.imageAlignmentY ?? 0;
   Uint8List? bytes;
-  String name = 'banner.jpg', type = 'image/jpeg';
   bool busy = false, safe = true;
   Future<void> pick() async {
     final x = await (widget.pickImage?.call() ??
@@ -206,22 +210,9 @@ class _EditorState extends State<_Editor> {
     if (x == null) return;
     final data = await x.readAsBytes();
     if (!mounted) return;
-    if (data.length > 5 * 1024 * 1024) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Максимальный размер — 5 МБ')));
-      }
-      return;
-    }
     setState(() {
       bytes = data;
       imageAlignmentY = 0;
-      name = x.name;
-      type = name.toLowerCase().endsWith('.png')
-          ? 'image/png'
-          : name.toLowerCase().endsWith('.webp')
-              ? 'image/webp'
-              : 'image/jpeg';
     });
   }
 
@@ -229,6 +220,7 @@ class _EditorState extends State<_Editor> {
     setState(() => busy = true);
     final service = context.read<TopBannersService>();
     try {
+      final upload = bytes == null ? null : await prepareBannerUpload(bytes!);
       var b = await service.save(
           existing: widget.existing,
           title: title.text,
@@ -237,8 +229,9 @@ class _EditorState extends State<_Editor> {
           end: end,
           order: widget.existing?.sortOrder ?? 0,
           imageAlignmentY: imageAlignmentY);
-      if (bytes != null) {
-        await service.upload(b, bytes!, name, type);
+      if (upload != null) {
+        await service.upload(
+            b, upload.bytes, 'banner.${upload.extension}', upload.type);
       }
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -251,17 +244,45 @@ class _EditorState extends State<_Editor> {
   }
 
   Future<DateTime?> date(DateTime initial) async {
-    final d = await showDatePicker(
+    var selected = initial;
+    return showDialog<DateTime>(
         context: context,
-        initialDate: initial,
-        firstDate: DateTime.now().subtract(const Duration(days: 1)),
-        lastDate: DateTime.now().add(const Duration(days: 3650)));
-    if (d == null) return null;
-    if (!mounted) return null;
-    final t = await showTimePicker(
-        context: context, initialTime: TimeOfDay.fromDateTime(initial));
-    return DateTime(d.year, d.month, d.day, t?.hour ?? initial.hour,
-        t?.minute ?? initial.minute);
+        builder: (context) => AlertDialog(
+              title: const Text('Дата и время показа'),
+              content: SizedBox(
+                  width: 440,
+                  height: 190,
+                  child: CupertinoDatePicker(
+                    mode: CupertinoDatePickerMode.dateAndTime,
+                    use24hFormat: true,
+                    initialDateTime: initial,
+                    onDateTimeChanged: (value) => selected = value,
+                  )),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Отмена')),
+                FilledButton(
+                    onPressed: () => Navigator.pop(context, selected),
+                    child: const Text('Выбрать')),
+              ],
+            ));
+  }
+
+  Future<void> crop() async {
+    try {
+      final result =
+          await cropTopBannerPhoto(context, bytes, widget.existing?.imageUrl);
+      if (result == null || !mounted) return;
+      setState(() {
+        bytes = result;
+        imageAlignmentY = 0;
+      });
+    } catch (_) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Не удалось открыть изображение')));
+    }
   }
 
   void applyDays(int days) {
@@ -330,11 +351,16 @@ class _EditorState extends State<_Editor> {
                     label: Text(bytes == null
                         ? 'Выбрать изображение'
                         : 'Заменить изображение')),
+                if (bytes != null ||
+                    widget.existing?.imageUrl.isNotEmpty == true)
+                  TextButton.icon(
+                      onPressed: crop,
+                      icon: const Icon(Icons.crop),
+                      label: const Text('Масштаб и положение')),
                 const Text(
                     'Рекомендуемый размер: $topBannerRecommendedSize · 4.88:1'),
                 const SizedBox(height: 8),
-                AspectRatio(
-                  aspectRatio: topBannerAspectRatio,
+                HomeBannerPreview(
                   child: LayoutBuilder(
                     builder: (context, constraints) => GestureDetector(
                       behavior: HitTestBehavior.opaque,
@@ -361,13 +387,13 @@ class _EditorState extends State<_Editor> {
                           else if (widget.existing?.imageUrl.isNotEmpty == true)
                             MediaPreviewBox(
                               imageUrl: widget.existing!.imageUrl,
-                              categoryHint: 'feed-ads',
+                              categoryHint: 'top-banners',
                               borderRadius: 0,
                               alignment: Alignment(0, imageAlignmentY),
                             )
                           else
                             const ColoredBox(color: Color(0xffeeeeee)),
-                          if (safe) const _TopBannerSafeZoneOverlay(),
+                          if (safe) const TopBannerSafeZoneOverlay(),
                         ],
                       ),
                     ),
@@ -393,7 +419,7 @@ class _EditorState extends State<_Editor> {
                   ),
                 const SizedBox(height: 8),
                 const Text(
-                  '$topBannerRecommendedSize · Важный текст и логотипы размещайте в свободной центральной зоне. Не размещайте их под логотипом AT, камерой/Dynamic Island, статус-баром, колокольчиком и кнопкой +.',
+                  '$topBannerRecommendedSize · Важный текст и логотипы размещайте в свободной центральной зоне. Учитывайте камеру, строку состояния, колокольчик и кнопку поиска.',
                   style: TextStyle(fontSize: 12, color: Colors.grey),
                 ),
                 SwitchListTile(
@@ -411,106 +437,4 @@ class _EditorState extends State<_Editor> {
                 onPressed: busy ? null : save,
                 child: Text(busy ? 'Сохранение…' : 'Сохранить'))
           ]);
-}
-
-class _TopBannerSafeZoneOverlay extends StatelessWidget {
-  const _TopBannerSafeZoneOverlay();
-
-  static const _shadow = <Shadow>[
-    Shadow(color: Color(0x99000000), blurRadius: 2),
-  ];
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-        builder: (context, constraints) => FittedBox(
-          fit: BoxFit.fill,
-          child: SizedBox(
-            width: 390,
-            height: 80,
-            child: Stack(
-              children: [
-                const Positioned(
-                  left: 16,
-                  top: 6,
-                  child: Text(
-                    '9:41',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      shadows: _shadow,
-                    ),
-                  ),
-                ),
-                Positioned(
-                  left: 143,
-                  top: 4,
-                  child: Container(
-                    width: 104,
-                    height: 20,
-                    decoration: BoxDecoration(
-                      color: const Color(0xff111111),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                ),
-                const Positioned(
-                  right: 13,
-                  top: 6,
-                  child: Row(
-                    children: [
-                      Icon(Icons.signal_cellular_alt,
-                          color: Colors.white, size: 12, shadows: _shadow),
-                      SizedBox(width: 2),
-                      Text('LTE',
-                          style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 8,
-                              fontWeight: FontWeight.w700,
-                              shadows: _shadow)),
-                      SizedBox(width: 2),
-                      Icon(Icons.wifi,
-                          color: Colors.white, size: 12, shadows: _shadow),
-                      SizedBox(width: 2),
-                      Icon(Icons.battery_full,
-                          color: Colors.white, size: 14, shadows: _shadow),
-                    ],
-                  ),
-                ),
-                Positioned(
-                  left: 14,
-                  top: 34,
-                  width: 58,
-                  height: 36,
-                  child: Image.asset(
-                    'assets/branding/atta_logo.png',
-                    fit: BoxFit.contain,
-                    alignment: Alignment.centerLeft,
-                    semanticLabel: 'AT',
-                  ),
-                ),
-                const Positioned(
-                  right: 50,
-                  top: 34,
-                  child: CircleAvatar(
-                    backgroundColor: Colors.white,
-                    radius: 18,
-                    child: Icon(Icons.notifications_outlined,
-                        color: Colors.black87, size: 21),
-                  ),
-                ),
-                const Positioned(
-                  right: 10,
-                  top: 34,
-                  child: CircleAvatar(
-                    backgroundColor: Colors.white,
-                    radius: 18,
-                    child: Icon(Icons.add, color: Colors.blue, size: 24),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
 }

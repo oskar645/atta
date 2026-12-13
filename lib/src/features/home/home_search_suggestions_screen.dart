@@ -22,6 +22,7 @@ class HomeSearchSuggestionsScreen extends StatefulWidget {
     this.initialQuery = '',
     this.onDesktopChoice,
     this.onDesktopFilters,
+    this.onFilters,
   });
 
   final ListingsService listings;
@@ -29,6 +30,7 @@ class HomeSearchSuggestionsScreen extends StatefulWidget {
   final String initialQuery;
   final ValueChanged<HomeSearchChoice>? onDesktopChoice;
   final VoidCallback? onDesktopFilters;
+  final ValueChanged<String>? onFilters;
 
   @override
   State<HomeSearchSuggestionsScreen> createState() =>
@@ -87,14 +89,15 @@ class _HomeSearchSuggestionsScreenState
     if (query.isEmpty) return;
     _debounce = Timer(const Duration(milliseconds: 300), () async {
       try {
-        final page = await widget.listings.getListingsPage(
-          category: 'Все',
-          search: query,
-          limit: 50,
-        );
+        var choices = await _loadChoices(query);
         if (!mounted || request != _requestSerial) return;
+        final correctedLayout = _otherKeyboardLayout(query);
+        if (choices.isEmpty && correctedLayout != null) {
+          choices = await _loadChoices(correctedLayout);
+          if (!mounted || request != _requestSerial) return;
+        }
         setState(() {
-          _choices = _buildChoices(page.items, query);
+          _choices = choices;
           _loading = false;
         });
       } catch (_) {
@@ -107,23 +110,38 @@ class _HomeSearchSuggestionsScreenState
     });
   }
 
-  List<HomeSearchChoice> _buildChoices(List<Listing> items, String query) {
-    final result = <HomeSearchChoice>[];
+  Future<List<HomeSearchChoice>> _loadChoices(String query) async {
+    final page = await widget.listings.getListingsPage(
+      category: 'Все',
+      search: query,
+      limit: 50,
+    );
+    final queryWords = _searchWords(query);
+    final ranked = <({HomeSearchChoice choice, int score, int order})>[];
     final seen = <String>{};
+
     void add(String label, String category) {
       final text = label.trim().replaceAll(RegExp(r'\s+'), ' ');
       if (text.isEmpty || category.isEmpty) return;
-      final key = '${text.toLowerCase()}|$category';
-      if (seen.add(key)) result.add(HomeSearchChoice(text, category));
+      final words = _searchWords(text);
+      final key = '${words.join(' ')}|$category';
+      if (!seen.add(key)) return;
+      final score = _suggestionScore(queryWords, words);
+      if (score == null) return;
+      ranked.add((
+        choice: HomeSearchChoice(text, category),
+        score: score,
+        order: ranked.length,
+      ));
     }
 
-    for (final item in items) {
+    for (final item in page.items) {
       final car = item.car;
       if (item.category == 'Авто' && car != null) {
         final brand = car.brand.trim();
         final model = car.model.trim();
         final generation = car.generation.trim();
-        if (brand.isNotEmpty) add(brand, item.category);
+        add(brand, item.category);
         if (brand.isNotEmpty && model.isNotEmpty) {
           add('$brand $model', item.category);
           if (generation.isNotEmpty) {
@@ -131,15 +149,14 @@ class _HomeSearchSuggestionsScreenState
           }
         }
       }
-      if (item.oemPartNumber?.trim().isNotEmpty == true) {
-        add(item.oemPartNumber!, item.category);
-      }
+      add(item.oemPartNumber ?? '', item.category);
       add(item.title, item.category);
-      if (result.length >= 36) break;
     }
-    // Keep an explicit search action when every match was in a description.
-    if (result.isEmpty && items.isNotEmpty) add(query, 'Все');
-    return result.take(18).toList(growable: false);
+    ranked.sort((a, b) {
+      final byScore = a.score.compareTo(b.score);
+      return byScore == 0 ? a.order.compareTo(b.order) : byScore;
+    });
+    return ranked.take(5).map((item) => item.choice).toList(growable: false);
   }
 
   void _choose(HomeSearchChoice choice) {
@@ -178,7 +195,6 @@ class _HomeSearchSuggestionsScreenState
   Widget build(BuildContext context) {
     final query = _controller.text.trim();
     final colors = Theme.of(context).colorScheme;
-    final chips = _choices.take(5).toList(growable: false);
     final desktop = widget.onDesktopChoice != null;
     final field = TextField(
       key: const ValueKey('home_suggestions_field'),
@@ -228,6 +244,12 @@ class _HomeSearchSuggestionsScreenState
                 ],
               ),
         filled: true,
+        fillColor: !desktop && colors.brightness == Brightness.dark
+            ? Color.alphaBlend(
+                colors.onSurface.withValues(alpha: 0.12),
+                colors.surface,
+              )
+            : null,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
           borderSide: BorderSide.none,
@@ -271,22 +293,6 @@ class _HomeSearchSuggestionsScreenState
                     keyboardDismissBehavior:
                         ScrollViewKeyboardDismissBehavior.onDrag,
                     children: [
-                      if (chips.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                          child: Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              for (final choice in chips)
-                                ActionChip(
-                                  label: Text(choice.query),
-                                  visualDensity: VisualDensity.compact,
-                                  onPressed: () => _choose(choice),
-                                ),
-                            ],
-                          ),
-                        ),
                       for (final choice in _choices)
                         ListTile(
                           dense: true,
@@ -307,13 +313,13 @@ class _HomeSearchSuggestionsScreenState
                         Padding(
                           padding: const EdgeInsets.all(24),
                           child: Text(
-                            'Подсказок пока нет. Можно искать по написанному тексту.',
+                            'Подсказок нет. Попробуйте уточнить запрос.',
                             style: TextStyle(color: colors.onSurfaceVariant),
                           ),
                         ),
                       ListTile(
                         leading: const Icon(Icons.search),
-                        title: Text('Искать «$query»'),
+                        title: const Text('Искать по запросу'),
                         onTap: () => _choose(HomeSearchChoice(query, 'Все')),
                       ),
                     ],
@@ -321,14 +327,20 @@ class _HomeSearchSuggestionsScreenState
     if (!desktop) {
       return Scaffold(
         appBar: AppBar(
-          automaticallyImplyLeading: false,
-          titleSpacing: 12,
+          leading: BackButton(onPressed: () => Navigator.of(context).pop()),
+          titleSpacing: 0,
           title: field,
           actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Отмена'),
-            ),
+            if (widget.onFilters case final openFilters?)
+              IconButton.filledTonal(
+                tooltip: 'Фильтры',
+                icon: const Icon(Icons.tune_rounded),
+                onPressed: () {
+                  _focusNode.unfocus();
+                  openFilters(_controller.text.trim());
+                },
+              ),
+            const SizedBox(width: 8),
           ],
         ),
         body: results,
@@ -385,4 +397,136 @@ class _HomeSearchSuggestionsScreenState
       );
     });
   }
+}
+
+const _cyrillic = 'абвгдеёжзийклмнопрстуфхцчшщъыьэюя';
+const _latin = [
+  'a',
+  'b',
+  'v',
+  'g',
+  'd',
+  'e',
+  'e',
+  'zh',
+  'z',
+  'i',
+  'y',
+  'k',
+  'l',
+  'm',
+  'n',
+  'o',
+  'p',
+  'r',
+  's',
+  't',
+  'u',
+  'f',
+  'h',
+  'ts',
+  'ch',
+  'sh',
+  'sch',
+  '',
+  'y',
+  '',
+  'e',
+  'yu',
+  'ya',
+];
+
+final _wordSeparator = RegExp(r'[^a-zа-яё0-9]+');
+final _digit = RegExp(r'[0-9]');
+const _searchAliases = {
+  'ayfon': 'iphone',
+  'aifon': 'iphone',
+  'makbuk': 'macbook',
+  'syaomi': 'xiaomi',
+  'syaomy': 'xiaomi',
+  'siaomi': 'xiaomi',
+  'huavey': 'huawei',
+};
+
+List<String> _searchWords(String text) => text
+    .toLowerCase()
+    .split(_wordSeparator)
+    .map((word) {
+      final latin = word.split('').map((letter) {
+        final index = _cyrillic.indexOf(letter);
+        return index < 0 ? letter : _latin[index];
+      }).join();
+      return _searchAliases[latin] ?? latin;
+    })
+    .where((word) => word.isNotEmpty)
+    .toList(growable: false);
+
+int? _suggestionScore(List<String> query, List<String> words) {
+  if (query.isEmpty || words.isEmpty) return null;
+  final compactQuery = query.join();
+  final compactLabel = words.join();
+  if (compactLabel == compactQuery) return 0;
+  if (compactLabel.startsWith(compactQuery)) return 1;
+
+  int? best;
+  for (var start = 0; start + query.length <= words.length; start++) {
+    final score = _scoreWordSequence(query, words, start);
+    if (score == 2) return score;
+    if (score != null) best = score;
+  }
+  return best;
+}
+
+int? _scoreWordSequence(List<String> query, List<String> words, int start) {
+  var hasTypo = false;
+  for (var index = 0; index < query.length; index++) {
+    final term = query[index];
+    final word = words[start + index];
+    if (word == term || (index == query.length - 1 && word.startsWith(term))) {
+      continue;
+    }
+    if (hasTypo ||
+        term.length < 4 ||
+        term.contains(_digit) ||
+        !_oneEditApart(term, word)) {
+      return null;
+    }
+    hasTypo = true;
+  }
+  return hasTypo ? 3 : 2;
+}
+
+bool _oneEditApart(String a, String b) {
+  if ((a.length - b.length).abs() > 1) return false;
+  final shorter = a.length <= b.length ? a : b;
+  final longer = a.length <= b.length ? b : a;
+  var index = 0;
+  while (index < shorter.length && shorter[index] == longer[index]) {
+    index++;
+  }
+  if (index == shorter.length) return true;
+  if (shorter.length != longer.length) {
+    return shorter.substring(index) == longer.substring(index + 1);
+  }
+  return shorter.substring(index + 1) == longer.substring(index + 1) ||
+      (index + 1 < shorter.length &&
+          shorter[index] == longer[index + 1] &&
+          shorter[index + 1] == longer[index] &&
+          shorter.substring(index + 2) == longer.substring(index + 2));
+}
+
+String? _otherKeyboardLayout(String query) {
+  const latin = "qwertyuiop[]asdfghjkl;'zxcvbnm,.";
+  const cyrillic = 'йцукенгшщзхъфывапролджэячсмитьбю';
+  final value = query.toLowerCase();
+  final hasLatin = value.contains(RegExp(r'[a-z]'));
+  final hasCyrillic = value.contains(RegExp(r'[а-яё]'));
+  if (hasLatin == hasCyrillic || value.length < 3) return null;
+
+  final from = hasLatin ? latin : cyrillic;
+  final to = hasLatin ? cyrillic : latin;
+  return value.split('').map((letter) {
+    final index = from.indexOf(letter);
+    return index < 0 ? letter : to[index];
+  }).join();
 }

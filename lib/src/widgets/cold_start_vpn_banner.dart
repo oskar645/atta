@@ -83,7 +83,7 @@ class _ColdStartVpnBannerState extends State<ColdStartVpnBanner>
       ).animate(_curvedAnimation),
       child: IgnorePointer(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 2),
+          padding: const EdgeInsets.fromLTRB(18, 8, 18, 2),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(20),
             child: BackdropFilter(
@@ -103,7 +103,7 @@ class _ColdStartVpnBannerState extends State<ColdStartVpnBanner>
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,
-                    vertical: 4,
+                    vertical: 3,
                   ),
                   child: Row(
                     children: [
@@ -118,29 +118,37 @@ class _ColdStartVpnBannerState extends State<ColdStartVpnBanner>
                           crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(
-                              'ATTA лучше работает без VPN',
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .titleSmall
-                                  ?.copyWith(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: AlignmentDirectional.centerStart,
+                              child: Text(
+                                'ATTA лучше работает без VPN',
+                                maxLines: 1,
+                                softWrap: false,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleSmall
+                                    ?.copyWith(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                              ),
                             ),
                             const SizedBox(height: 1),
-                            Text(
-                              'Если есть проблемы с загрузкой, отключите VPN',
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodySmall
-                                  ?.copyWith(
-                                      color:
-                                          Colors.white.withValues(alpha: 0.86)),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: AlignmentDirectional.centerStart,
+                              child: Text(
+                                'Если есть проблемы с загрузкой, отключите VPN',
+                                maxLines: 1,
+                                softWrap: false,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(
+                                      color: Colors.white.withValues(alpha: 0.86),
+                                    ),
+                              ),
                             ),
                           ],
                         ),

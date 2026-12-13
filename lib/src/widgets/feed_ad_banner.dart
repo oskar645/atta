@@ -166,7 +166,7 @@ class _FeedAdBannerState extends State<FeedAdBanner> {
                         ),
                       ),
                     ),
-                  DecoratedBox(
+                  if (ad.title.trim().isNotEmpty) DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         begin: Alignment.bottomCenter,
@@ -202,7 +202,7 @@ class _FeedAdBannerState extends State<FeedAdBanner> {
                         ),
                       ),
                     ),
-                  Padding(
+                  if (ad.title.trim().isNotEmpty) Padding(
                     padding: const EdgeInsets.all(12),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,

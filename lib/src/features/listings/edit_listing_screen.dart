@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:atta/src/widgets/auto_brand_mark.dart';
 import 'package:atta/src/data/auto_catalog.dart';
 import 'package:atta/src/constants/categories.dart';
 
@@ -548,7 +549,7 @@ class _EditListingScreenState extends State<EditListingScreen> {
     final remain = 10 - _totalPhotoCount;
     if (remain <= 0) return;
 
-    final picked = await _picker.pickMultiImage(imageQuality: 80);
+    final picked = await _picker.pickMultiImage();
     if (picked.isEmpty) return;
     if (!mounted) return;
 
@@ -943,7 +944,9 @@ class _EditListingScreenState extends State<EditListingScreen> {
                       itemBuilder: (_, i) {
                         final v = items[i];
                         return ListTile(
-                            title: Text(v), onTap: () => pickItem(v));
+                            leading: step == 0 ? AutoBrandMark(v) : null,
+                            title: Text(v),
+                            onTap: () => pickItem(v));
                       },
                     ),
                   ),

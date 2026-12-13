@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
 
 import 'package:atta/src/constants/categories.dart';
+import 'package:atta/src/widgets/auto_brand_mark.dart';
 import 'package:atta/src/data/auto_catalog.dart';
 import 'package:atta/src/data/electronics_catalog.dart';
 import 'package:atta/src/features/listings/car_parameters_screen.dart';
@@ -639,9 +640,6 @@ class _AddListingScreenState extends State<AddListingScreen> {
     if (remain <= 0) return;
 
     final xs = await _picker.pickMultiImage(
-      imageQuality: 85,
-      maxWidth: 1920,
-      maxHeight: 1920,
     );
     if (xs.isEmpty) return;
 
@@ -668,9 +666,6 @@ class _AddListingScreenState extends State<AddListingScreen> {
     if (!_canEditPhotoSelection) return;
     final x = await _picker.pickImage(
       source: source,
-      imageQuality: 85,
-      maxWidth: 1920,
-      maxHeight: 1920,
     );
     if (x == null) return;
     if (_photoItems.length >= 10) return;
@@ -1400,6 +1395,7 @@ class _AddListingScreenState extends State<AddListingScreen> {
                             value,
                             selected: selected,
                             hasNext: step < 2,
+                            leading: step == 0 ? AutoBrandMark(value) : null,
                             onTap: () => pickItem(value),
                           );
                         },

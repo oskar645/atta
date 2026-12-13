@@ -5,7 +5,12 @@ import 'package:atta/src/app.dart';
 import 'package:atta/src/features/home/home_screen.dart';
 import 'package:atta/src/features/listings/vip_showcase_screen.dart';
 import 'package:atta/src/features/showcase/showcase_all_screen.dart';
-import 'package:atta/src/features/showcase/showcase_preview_screen.dart';
+import 'package:atta/src/features/listings/listing_detail_screen.dart';
+import 'package:atta/src/models/wallet.dart';
+import 'package:atta/src/services/admin_service.dart';
+import 'package:atta/src/services/chat_service.dart';
+import 'package:atta/src/services/presence_service.dart';
+import 'package:atta/src/services/wallet_service.dart';
 import 'package:atta/src/constants/categories.dart';
 import 'package:atta/src/models/showcase_item.dart';
 import 'package:atta/src/models/feed_ad.dart';
@@ -22,6 +27,7 @@ import 'package:atta/src/services/saved_search_service.dart';
 import 'package:atta/src/services/showcase_service.dart';
 import 'package:atta/src/services/top_banners_service.dart';
 import 'package:atta/src/theme/soft_shadows.dart';
+import 'package:atta/src/widgets/atta_bottom_nav_icon.dart';
 import 'package:atta/src/widgets/atta_cool_surface.dart';
 import 'package:atta/src/widgets/feed_ad_banner.dart';
 import 'package:atta/src/widgets/listing_card.dart';
@@ -37,7 +43,7 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
   });
 
-  testWidgets('home search stays white in light theme and dark in dark theme',
+  testWidgets('home header uses the search icon in both themes',
       (tester) async {
     final listings = _FakeListingsService(
       onGetListingsPage: (_) async => const ListingsFeedPage(
@@ -54,19 +60,22 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(
-      tester.getSize(find.byKey(const ValueKey('home_search_field'))).height,
-      44,
+    final searchButton = find.byTooltip('Поиск');
+    final searchIcon = find.descendant(
+      of: searchButton,
+      matching: find.byType(AttaBottomNavIcon),
     );
-    var field = tester.widget<TextField>(
-      find.byKey(const ValueKey('home_search_field')),
-    );
-    expect(field.decoration?.filled, isTrue);
-    expect(field.decoration?.fillColor, Colors.white);
-    expect(field.decoration?.border, InputBorder.none);
-    expect(field.textAlignVertical, TextAlignVertical.center);
-    expect(field.decoration?.hintText, 'Поиск по названию');
-    expect(field.decoration?.contentPadding, EdgeInsets.zero);
+    final lightSearchIcon = tester.widget<AttaBottomNavIcon>(searchIcon);
+    expect(lightSearchIcon.glyph, AttaBottomNavGlyph.search);
+    expect(lightSearchIcon.strokeWidth, 2.7);
+    expect(lightSearchIcon.color, Colors.white);
+    expect(lightSearchIcon.size, 27);
+    expect(tester.getSize(searchButton).width,
+        greaterThan(tester.getSize(find.byTooltip('Уведомления')).width));
+    expect(find.byType(TextField), findsNothing);
+    expect(find.byTooltip('Фильтры'), findsNothing);
+    expect(find.byTooltip('Добавить'), findsNothing);
+    expect(find.byTooltip('Уведомления'), findsOneWidget);
     expect(find.byIcon(Icons.apps_rounded), findsNothing);
     expect(find.byIcon(Icons.directions_car_rounded), findsOneWidget);
     final allCategoryText = tester.widget<Text>(
@@ -129,32 +138,6 @@ void main() {
       isFalse,
     );
     expect(
-      tester
-          .widgetList<DecoratedBox>(
-            find.ancestor(
-              of: find.byKey(const ValueKey('home_search_field')),
-              matching: find.byType(DecoratedBox),
-            ),
-          )
-          .map((widget) => widget.decoration)
-          .whereType<BoxDecoration>()
-          .any(
-            (decoration) =>
-                decoration.boxShadow?.any(
-                  (shadow) => shadow.color == const Color(0x24547CA5),
-                ) ==
-                true,
-          ),
-      isFalse,
-    );
-    expect(
-      find.ancestor(
-        of: find.byKey(const ValueKey('home_search_field')),
-        matching: find.byType(AttaRoundedCornerShadowSupport),
-      ),
-      findsNothing,
-    );
-    expect(
       find.ancestor(
         of: find.widgetWithText(ChoiceChip, 'Авто'),
         matching: find.byType(AttaRoundedCornerShadowSupport),
@@ -178,39 +161,70 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    field = tester.widget<TextField>(
-      find.byKey(const ValueKey('home_search_field')),
-    );
+    expect(tester.widget<AttaBottomNavIcon>(searchIcon).color, Colors.white);
+    expect(find.byType(TextField), findsNothing);
     final darkCarCategoryChip = tester.widget<ChoiceChip>(
       find.widgetWithText(ChoiceChip, 'Авто'),
     );
-    expect(field.decoration?.fillColor, isNot(Colors.white));
-    expect(
-      field.decoration?.fillColor,
-      const Color(0xFF000000),
-    );
     expect(darkCarCategoryChip.backgroundColor, const Color(0xFF000000));
-    expect(
-      tester
-          .widgetList<DecoratedBox>(
-            find.ancestor(
-              of: find.byKey(const ValueKey('home_search_field')),
-              matching: find.byType(DecoratedBox),
-            ),
-          )
-          .map((widget) => widget.decoration)
-          .whereType<BoxDecoration>()
-          .any(
-            (decoration) =>
-                decoration.boxShadow?.length == 1 &&
-                decoration.boxShadow?.first.color == const Color(0x40547CA5),
-          ),
-      isFalse,
-    );
     final darkHomeScaffold =
         tester.widget<Scaffold>(find.byType(Scaffold).first);
     expect(darkHomeScaffold.backgroundColor, const Color(0xFF080C12));
+
+    await tester.tap(searchButton);
+    await tester.pumpAndSettle();
+    final searchField = find.byKey(const ValueKey('home_suggestions_field'));
+    final field = tester.widget<TextField>(searchField);
+    final colors = Theme.of(tester.element(searchField)).colorScheme;
+    expect(
+      field.decoration?.fillColor,
+      Color.alphaBlend(colors.onSurface.withValues(alpha: 0.12), colors.surface),
+    );
+    await tester.enterText(searchField, 'MacBook');
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(find.text('Подсказок нет. Попробуйте уточнить запрос.'), findsOneWidget);
+    await tester.tap(find.text('Искать по запросу'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ничего не найдено'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('suggestions rank matches, tolerate a typo and fix keyboard layout',
+      (tester) async {
+    final listings = _FakeListingsService(
+      onGetListingsPage: (request) async => ListingsFeedPage(
+        items: ['Macbok', 'макбук'].contains(request.search)
+            ? [
+                _listing(id: 'stroller', title: 'Коляска'),
+                _listing(id: 'mac-1', title: 'Ноутбук MacBook Air'),
+                _listing(id: 'mac-2', title: 'MacBook'),
+                for (var index = 0; index < 6; index++)
+                  _listing(id: 'mac-pro-$index', title: 'MacBook Pro $index'),
+              ]
+            : [],
+        hasMore: false,
+      ),
+    );
+    await tester.pumpWidget(_buildHomeTestApp(listings: listings));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Поиск'));
+    await tester.pumpAndSettle();
+    final field = find.byKey(const ValueKey('home_suggestions_field'));
+
+    await tester.enterText(field, 'Macbok');
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(find.text('MacBook'), findsOneWidget);
+    expect(find.text('Коляска'), findsNothing);
+    expect(find.text('MacBook Pro 5'), findsNothing);
+
+    await tester.enterText(field, 'vfr,er');
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(listings.requests.last.search, 'макбук');
+    expect(find.text('MacBook'), findsOneWidget);
+    expect(find.text('Коляска'), findsNothing);
   });
 
   testWidgets('home suggestion opens matching category results on one tap',
@@ -235,7 +249,7 @@ void main() {
     await tester.pumpWidget(_buildHomeTestApp(listings: listings));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('home_search_field')));
+    await tester.tap(find.byTooltip('Поиск'));
     await tester.pumpAndSettle();
     expect(
         find.byKey(const ValueKey('home_suggestions_field')), findsOneWidget);
@@ -257,18 +271,14 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.text('Результаты поиска'), findsNothing);
+    await tester.tap(find.byTooltip('Поиск'));
+    await tester.pumpAndSettle();
     expect(
-      tester
-          .widget<TextField>(
-            find.byKey(const ValueKey('home_search_field')),
-          )
-          .controller
-          ?.text,
+      tester.widget<TextField>(
+        find.byKey(const ValueKey('home_suggestions_field')),
+      ).controller?.text,
       isEmpty,
     );
-
-    await tester.tap(find.byKey(const ValueKey('home_search_field')));
-    await tester.pumpAndSettle();
     expect(find.text('Недавние поиски'), findsOneWidget);
     expect(find.text('Toyota Camry'), findsOneWidget);
     await tester.tap(find.text('Toyota Camry'));
@@ -297,6 +307,13 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byTooltip('Поиск'));
+    await tester.pumpAndSettle();
+    final field = find.byKey(const ValueKey('home_suggestions_field'));
+    final filtersButton = find.byTooltip('Фильтры');
+    expect(tester.getRect(filtersButton).left,
+        greaterThanOrEqualTo(tester.getRect(field).right));
+    await tester.enterText(field, 'Toyota');
     await tester.tap(find.byTooltip('Фильтры'));
     await tester.pumpAndSettle();
 
@@ -344,6 +361,17 @@ void main() {
     await tester.tap(autoOption);
     await tester.pumpAndSettle();
     expect(find.text('Авто'), findsOneWidget);
+    await tester.tap(find.text('Показать результаты'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Результаты поиска'), findsOneWidget);
+    expect(listings.requests.last.search, 'Toyota');
+    expect(listings.requests.last.category, 'Авто');
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(field).controller?.text, 'Toyota');
+
     expect(tester.takeException(), isNull);
   });
 
@@ -362,6 +390,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byTooltip('Поиск'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Фильтры'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Где искать'));
@@ -1692,7 +1722,7 @@ void main() {
   );
 
   testWidgets(
-    'home showcase card tap behavior is unchanged',
+    'home showcase opens the listing and returns to the same card',
     (tester) async {
       await tester.pumpWidget(
         _buildHomeTestApp(
@@ -1710,11 +1740,35 @@ void main() {
       await tester.pump();
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const ValueKey('home_showcase_card:0')));
-      await tester.pumpAndSettle();
+      final card = find.byKey(const ValueKey('home_showcase_card:0'));
+      final cardPosition = tester.getTopLeft(card);
+      await tester.tap(card);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
-      expect(find.byType(ShowcasePreviewScreen), findsOneWidget);
+      final detail =
+          tester.widget<ListingDetailScreen>(find.byType(ListingDetailScreen));
+      expect(detail.listingId, 'listing-showcase');
       expect(find.byType(ShowcaseAllScreen), findsNothing);
+      expect(find.text('Открыть объявление'), findsNothing);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(card), cardPosition);
+
+      await tester.tap(find.text('Смотреть все'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Витрина').first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byType(ListingDetailScreen), findsOneWidget);
+
+      await tester.tap(find.descendant(
+        of: find.byType(ListingDetailScreen),
+        matching: find.byType(BackButton),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.byType(ShowcaseAllScreen), findsOneWidget);
     },
   );
 
@@ -1747,19 +1801,21 @@ void main() {
           .onTap!;
       onTap();
       onTap();
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
-      expect(find.byType(ShowcasePreviewScreen), findsOneWidget);
+      expect(find.byType(ListingDetailScreen), findsOneWidget);
       expect(showcase.recordClickCalls, 1);
       expect(clickCompleter.isCompleted, isFalse);
 
       await tester.pageBack();
       await tester.pumpAndSettle();
-      expect(find.byType(ShowcasePreviewScreen), findsNothing);
+      expect(find.byType(ListingDetailScreen), findsNothing);
 
       await tester.tap(card);
-      await tester.pumpAndSettle();
-      expect(find.byType(ShowcasePreviewScreen), findsOneWidget);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byType(ListingDetailScreen), findsOneWidget);
       expect(showcase.recordClickCalls, 2);
 
       clickCompleter.complete();
@@ -2195,10 +2251,9 @@ void main() {
         .whereType<BoxDecoration>()
         .where((decoration) => decoration.shape == BoxShape.circle)
         .toList();
-    expect(circularActionSurfaces, hasLength(2));
     expect(
-      circularActionSurfaces.every((decoration) => decoration.color == surface),
-      isTrue,
+      circularActionSurfaces.map((decoration) => decoration.color),
+      unorderedEquals([surface, null]),
     );
   });
 
@@ -2797,6 +2852,10 @@ Widget _buildHomeTestApp({
   return MultiProvider(
     providers: [
       Provider<AuthService>.value(value: _FakeAuthService()),
+      Provider<AdminService>.value(value: _FakeShowcaseAdminService()),
+      Provider<ChatService>(create: (_) => ChatService()),
+      Provider<PresenceService>(create: (_) => PresenceService()),
+      Provider<WalletService>.value(value: _FakeShowcaseWalletService()),
       Provider<ListingsService>.value(value: listings),
       Provider<FavoritesService>.value(
         value: favorites ?? _FakeFavoritesService(),
@@ -2970,6 +3029,9 @@ class _FakeListingsService extends ListingsService {
   final List<String> recordedSearches = <String>[];
 
   @override
+  Future<Listing?> getListingById(String id) async => null;
+
+  @override
   Future<void> recordSearchAttempt({
     required String attemptId,
     required String query,
@@ -3043,6 +3105,16 @@ class _VipPageRequest {
   final String? cursor;
   final String category;
   final String search;
+}
+
+class _FakeShowcaseAdminService extends AdminService {
+  @override
+  Stream<bool> streamIsAdmin(String uid) => Stream.value(false);
+}
+
+class _FakeShowcaseWalletService extends WalletService {
+  @override
+  Future<Wallet?> maybeCheckAccrualOncePerSession() async => null;
 }
 
 class _FakeAuthService extends AuthService {

@@ -87,6 +87,18 @@ ThemeData buildAttaDarkTheme() {
     useMaterial3: true,
     brightness: Brightness.dark,
     colorScheme: scheme,
+    snackBarTheme: const SnackBarThemeData(
+      backgroundColor: Color(0xFF202124),
+      contentTextStyle: TextStyle(color: Colors.white, fontSize: 14),
+      actionTextColor: Color(0xFF91BEFF),
+    ),
+    tooltipTheme: TooltipThemeData(
+      decoration: BoxDecoration(
+          color: Color(0xFF202124),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: Colors.white24)),
+      textStyle: const TextStyle(color: Colors.white, fontSize: 14),
+    ),
     filledButtonTheme: AttaActionButtonColors.theme(Brightness.dark),
     scaffoldBackgroundColor: surface,
     canvasColor: surface,
@@ -118,6 +130,18 @@ class AttaApp extends StatelessWidget {
     final base = ThemeData(
       useMaterial3: true,
       colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2B2D33)),
+      snackBarTheme: const SnackBarThemeData(
+        backgroundColor: Colors.white,
+        contentTextStyle: TextStyle(color: Color(0xFF202124), fontSize: 14),
+        actionTextColor: Color(0xFF145CAC),
+      ),
+      tooltipTheme: TooltipThemeData(
+        decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: Colors.black12)),
+        textStyle: const TextStyle(color: Color(0xFF202124), fontSize: 14),
+      ),
       filledButtonTheme: AttaActionButtonColors.theme(Brightness.light),
       scaffoldBackgroundColor: Colors.white,
       appBarTheme: const AppBarTheme(

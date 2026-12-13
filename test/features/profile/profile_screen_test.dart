@@ -57,7 +57,7 @@ void main() {
         expect(tester.getCenter(refresh).dy, tester.getCenter(topUp).dy);
         expect(
             tester
-                .getCenter(find.byIcon(Icons.account_balance_wallet_rounded))
+                .getCenter(find.byIcon(Icons.wallet_rounded))
                 .dy,
             tester.getCenter(topUp).dy);
       } else {

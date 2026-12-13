@@ -21,7 +21,8 @@ void showAppSnack(
   messenger.hideCurrentSnackBar();
   messenger.showSnackBar(
     SnackBar(
-      content: Text(text),
+      content: Text(text,
+          style: isError ? const TextStyle(color: Colors.white) : null),
       behavior: SnackBarBehavior.floating,
       backgroundColor: isError ? Colors.red.shade700 : null,
     ),

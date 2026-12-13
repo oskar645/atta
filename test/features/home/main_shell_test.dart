@@ -65,6 +65,9 @@ void main() {
 
   testWidgets('bottom navigation uses clipped clear glass in light theme',
       (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(bottom: 48);
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MultiProvider(
         providers: [
@@ -108,7 +111,7 @@ void main() {
     expect(navigationSafeArea.top, isFalse);
     expect(
       navigationSafeArea.minimum,
-      const EdgeInsets.fromLTRB(8, 0, 8, 8),
+      const EdgeInsets.fromLTRB(8, 0, 8, 56),
     );
     expect(
       find.ancestor(
@@ -128,8 +131,8 @@ void main() {
       findsOneWidget,
     );
     expect(
-      glassDecoration.color,
-      const Color(0xFF080D14).withValues(alpha: 0.50),
+      (glassDecoration.gradient! as LinearGradient).colors[1],
+      const Color(0xFF5C5F65).withValues(alpha: 0.93),
     );
     expect(
       glassDecoration.border,
@@ -148,7 +151,7 @@ void main() {
     );
     expect(
       navigationTheme.data.labelTextStyle?.resolve(<WidgetState>{})?.color,
-      Colors.white.withValues(alpha: 0.82),
+      Colors.white.withValues(alpha: 0.90),
     );
     expect(tester.takeException(), isNull);
   });
@@ -188,9 +191,14 @@ void main() {
     final glassDecoration = navigationGlass.decoration as BoxDecoration;
 
     expect(
-      glassDecoration.color,
-      const Color(0xFF05080D).withValues(alpha: 0.30),
+      (glassDecoration.gradient! as LinearGradient).colors[1],
+      const Color(0xFF54575D).withValues(alpha: 0.93),
     );
+    final capsule = tester.widget<DecoratedBox>(
+      find.byKey(const ValueKey('bottom_navigation_capsule')),
+    ).decoration as BoxDecoration;
+    expect(capsule.color, Colors.black);
+    expect(capsule.gradient, isNull);
     expect(
       find.byKey(const Key('main_shell_bottom_navigation_static_glass')),
       findsOneWidget,
@@ -238,29 +246,29 @@ void main() {
             (scale.child as AttaBottomNavIcon).glyph == glyph)
         .toList();
 
-    const search = AttaBottomNavGlyph.search;
+    const home = AttaBottomNavGlyph.home;
     const favorites = AttaBottomNavGlyph.favorites;
-    expect(scalesFor(search), isNotEmpty);
+    expect(scalesFor(home), isNotEmpty);
     expect(
-        scalesFor(search).every((scale) {
+        scalesFor(home).every((scale) {
           final icon = scale.child as AttaBottomNavIcon;
           return icon.color == Colors.blue &&
-          icon.size < 24 &&
+              icon.size < 24 &&
               scale.scale == 1.15 &&
               scale.duration == const Duration(milliseconds: 220) &&
               scale.curve == Curves.easeOutCubic;
         }),
         isTrue);
     expect(scalesFor(favorites).every((scale) => scale.scale == 1), isTrue);
-    final searchCenterBefore = tester.getCenter(iconsFor(search).first);
+    final homeCenterBefore = tester.getCenter(iconsFor(home).first);
     final favoriteCenterBefore = tester.getCenter(iconsFor(favorites).first);
 
     await tester.tap(find.text('Избранное'));
     await tester.pump();
 
-    expect(scalesFor(search).every((scale) => scale.scale == 1), isTrue);
+    expect(scalesFor(home).every((scale) => scale.scale == 1), isTrue);
     expect(
-        scalesFor(search).every((scale) =>
+        scalesFor(home).every((scale) =>
             (scale.child as AttaBottomNavIcon).color == Colors.white),
         isTrue);
     expect(
@@ -268,15 +276,59 @@ void main() {
             scale.scale == 1.15 &&
             (scale.child as AttaBottomNavIcon).color == Colors.red),
         isTrue);
-    expect(tester.getCenter(iconsFor(search).first), searchCenterBefore);
+    expect(tester.getCenter(iconsFor(home).first), homeCenterBefore);
     expect(tester.getCenter(iconsFor(favorites).first), favoriteCenterBefore);
 
-    await tester.pump(const Duration(milliseconds: 220));
+    final capsule = find.byKey(const ValueKey('bottom_navigation_capsule'));
+    await tester.pump(const Duration(milliseconds: 70));
+    final midFlight = tester.getCenter(capsule).dx;
+    expect(midFlight, greaterThan(homeCenterBefore.dx));
+    expect(midFlight, lessThan(favoriteCenterBefore.dx));
+    await tester.tap(find.text('Профиль'));
+    await tester.pump();
+    expect(tester.getCenter(capsule).dx, closeTo(midFlight, 0.1));
+    await tester.pump(const Duration(milliseconds: 200));
+    final profileCenter = tester.getCenter(iconsFor(AttaBottomNavGlyph.profile).first).dx;
+    expect(tester.getCenter(capsule).dx, closeTo((midFlight + profileCenter) / 2, 2));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(tester.getCenter(capsule).dx,
+        closeTo(tester.getCenter(iconsFor(AttaBottomNavGlyph.profile).first).dx, 0.1));
+
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pump();
+    await tester.tap(find.text('Главная'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<AnimatedSlide>(find.byType(AnimatedSlide)).duration,
+        Duration.zero);
+    expect(tester.getCenter(capsule).dx, closeTo(homeCenterBefore.dx, 0.1));
+
+    for (final width in [280.0, 430.0]) {
+      tester.view.physicalSize = Size(width, 640);
+      await tester.pumpAndSettle();
+      final bar = tester.getRect(find.byType(NavigationBar));
+      expect(
+        tester.getCenter(capsule).dx,
+        closeTo(bar.left + bar.width / 10, 0.1),
+      );
+      for (final label in [
+        'Главная',
+        'Избранное',
+        'Объявления',
+        'Сообщения',
+        'Профиль',
+      ]) {
+        final bounds = tester.getRect(find.text(label));
+        expect(bounds.width, lessThanOrEqualTo(bar.width / 5 + 0.1));
+        expect(bounds.bottom, lessThanOrEqualTo(bar.bottom));
+      }
+    }
     expect(tester.takeException(), isNull);
   });
 
   testWidgets(
-      'search tab preserves feed position when reselected from another tab',
+      'home tab preserves feed position when reselected from another tab',
       (tester) async {
     var scrollToTopCalls = 0;
 
@@ -314,12 +366,12 @@ void main() {
 
     await tester.tap(find.text('Избранное'));
     await tester.pump();
-    await tester.tap(find.text('Поиск'));
+    await tester.tap(find.text('Главная'));
     await tester.pump();
 
     expect(scrollToTopCalls, 0);
 
-    await tester.tap(find.text('Поиск'));
+    await tester.tap(find.text('Главная'));
     await tester.pump();
 
     expect(scrollToTopCalls, 1);

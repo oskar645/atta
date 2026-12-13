@@ -59,6 +59,7 @@ const SEARCH_ALIASES = [
   ['xiaomi', 'сяоми'],
   ['huawei', 'хуавей'],
   ['iphone', 'айфон'],
+  ['macbook', 'mac book', 'макбук', 'мак бук'],
   ['rayban', 'ray-ban', 'ray ban', 'рейбан', 'рэйбан'],
   ['nike', 'найк'],
 ] as const;
@@ -465,10 +466,12 @@ export const buildListingSearchWhere = (
   const value = normalizeSearchText(search);
   if (!value) return null;
 
+  const phraseCondition = buildPhraseSearchWhere(value);
+  if (matchesKnownAlias(value)) return phraseCondition;
+
   const tokenConditions = tokenizeSearchText(value)
     .map(buildTokenSearchWhere)
     .filter((condition): condition is Prisma.ListingWhereInput => condition != null);
-  const phraseCondition = buildPhraseSearchWhere(value);
 
   return {
     OR: [
@@ -578,6 +581,7 @@ export const buildListingSearchSql = (
     [...phraseConditions, ...phraseOemConditions],
     ' OR ',
   )})`;
+  if (matchesKnownAlias(value)) return phraseSql;
 
   const tokenConditions = tokenizeSearchText(value).map((token) => {
     const variants = new Set(searchTextVariants(token));

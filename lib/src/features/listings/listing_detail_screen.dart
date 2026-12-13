@@ -2695,51 +2695,56 @@ class _PhotosState extends State<_Photos> {
                   onPageChanged: (i) => setState(() => _page = i),
                   itemBuilder: (_, i) {
                     final item = items[i];
-                    return GestureDetector(
-                      onTap: () async {
-                        if (item.video != null) {
-                          final uri = Uri.tryParse(item.video!.playbackUrl);
-                          if (uri != null) {
-                            final opened = await launchUrl(
-                              uri,
-                              mode: LaunchMode.inAppBrowserView,
-                            );
-                            if (!opened) {
-                              await launchUrl(uri,
-                                  mode: LaunchMode.externalApplication);
+                    return Padding(
+                      padding: items.length > 1
+                          ? const EdgeInsets.symmetric(horizontal: 4)
+                          : EdgeInsets.zero,
+                      child: GestureDetector(
+                        onTap: () async {
+                          if (item.video != null) {
+                            final uri = Uri.tryParse(item.video!.playbackUrl);
+                            if (uri != null) {
+                              final opened = await launchUrl(
+                                uri,
+                                mode: LaunchMode.inAppBrowserView,
+                              );
+                              if (!opened) {
+                                await launchUrl(uri,
+                                    mode: LaunchMode.externalApplication);
+                              }
                             }
+                            return;
                           }
-                          return;
-                        }
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => PhotoViewerScreen(
-                              photoUrls: photoUrls,
-                              initialIndex:
-                                  i > 1 && widget.video != null ? i - 1 : i,
-                            ),
-                          ),
-                        );
-                      },
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          MediaPreviewBox(
-                            imageUrl: item.imageUrl,
-                            categoryHint: 'listings',
-                            borderRadius: 0,
-                            listingLoadingPlaceholder: true,
-                          ),
-                          if (item.video != null)
-                            const Center(
-                              child: CircleAvatar(
-                                radius: 30,
-                                backgroundColor: Colors.black54,
-                                child: Icon(Icons.play_arrow_rounded,
-                                    color: Colors.white, size: 42),
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => PhotoViewerScreen(
+                                photoUrls: photoUrls,
+                                initialIndex:
+                                    i > 1 && widget.video != null ? i - 1 : i,
                               ),
                             ),
-                        ],
+                          );
+                        },
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            MediaPreviewBox(
+                              imageUrl: item.imageUrl,
+                              categoryHint: 'listings',
+                              borderRadius: 0,
+                              listingLoadingPlaceholder: true,
+                            ),
+                            if (item.video != null)
+                              const Center(
+                                child: CircleAvatar(
+                                  radius: 30,
+                                  backgroundColor: Colors.black54,
+                                  child: Icon(Icons.play_arrow_rounded,
+                                      color: Colors.white, size: 42),
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                     );
                   },

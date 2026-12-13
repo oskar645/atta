@@ -18,7 +18,7 @@ import {
   ListingsService,
   normalizeOemPartNumber,
 } from './listings.service';
-import { listingSearchDebugVariants } from '../../common/listing-search';
+import { buildListingSearchSql, listingSearchDebugVariants } from '../../common/listing-search';
 
 const ownerUser = {
   userId: 'owner-1',
@@ -3670,6 +3670,33 @@ test('public feed search finds codes in title, description, and characteristics'
     (await service.findAll({ search: 'JT2ABC1234567891', limit: 10 })).items,
     [],
   );
+});
+
+test('public feed search matches MacBook in Russian and English without fuzzy results', async () => {
+  const stroller = {
+    ...createApprovedListing(uuidFromNumber(446), '2026-07-03T10:11:00.000Z'),
+    title: 'Коляска',
+    description: 'Лёгкая коляска для прогулок',
+  };
+  const laptop = {
+    ...createApprovedListing(uuidFromNumber(447), '2026-07-03T10:12:00.000Z'),
+    title: 'Макбук Эйр',
+    description: 'Ноутбук Apple',
+  };
+  const { service: withoutLaptop } = createRawFeedHarness([stroller]);
+  const { service } = createRawFeedHarness([stroller, laptop]);
+
+  assert.deepEqual((await withoutLaptop.findAll({ search: 'MacBook' })).items, []);
+  for (const search of ['MacBook', 'Mac Book', 'Макбук']) {
+    const filter = buildListingSearchSql(search);
+    assert.ok(filter);
+    assert.doesNotMatch(filter.sql, / % \?/);
+    assert.ok(!filter.values.includes('%macook%'));
+    assert.deepEqual(
+      (await service.findAll({ search })).items.map((item: { id: string }) => item.id),
+      [laptop.id],
+    );
+  }
 });
 
 test('public feed search keeps typo tolerance bounded and OEM exact', async () => {

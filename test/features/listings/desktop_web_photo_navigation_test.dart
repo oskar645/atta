@@ -60,7 +60,7 @@ void main() {
     final imageViewport = find.byKey(
       const ValueKey('photo_viewer_image_viewport'),
     );
-    expect(tester.getSize(imageViewport), const Size(800, 544));
+    expect(tester.getSize(imageViewport), const Size(792, 544));
     final image = tester.widget<Image>(
       find.descendant(of: imageViewport, matching: find.byType(Image)),
     );

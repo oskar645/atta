@@ -1,3 +1,4 @@
+import 'package:atta/src/widgets/atta_bottom_nav_icon.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -99,6 +100,10 @@ void main() {
 
   testWidgets('editor preview mirrors the Home safe-area overlays',
       (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(430, 932);
+    tester.view.padding = const FakeViewPadding(top: 59);
+    addTearDown(tester.view.reset);
     final service = _FakeTopBannersService();
     await tester.pumpWidget(_host(service));
     await tester.pumpAndSettle();
@@ -115,17 +120,26 @@ void main() {
             (widget.image as AssetImage).assetName ==
                 'assets/branding/atta_logo.png',
       ),
-      findsOneWidget,
+      findsNothing,
     );
-    expect(find.text('9:41'), findsOneWidget);
-    expect(find.text('LTE'), findsOneWidget);
-    expect(find.byIcon(Icons.wifi), findsOneWidget);
-    expect(find.byIcon(Icons.battery_full), findsOneWidget);
+    final toolbar = tester.widget<AppBar>(find
+        .ancestor(
+          of: find.byType(AttaBottomNavIcon),
+          matching: find.byType(AppBar),
+        )
+        .first);
+    final photo = find.descendant(
+        of: find.byType(AlertDialog), matching: find.byType(MediaPreviewBox));
+    for (final width in [430.0, 320.0, 390.0]) {
+      tester.view.physicalSize = Size(width, 932);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(photo), Size(width, 59 + kToolbarHeight));
+    }
     expect(find.byIcon(Icons.notifications_outlined), findsOneWidget);
-    expect(find.byIcon(Icons.add), findsWidgets);
+    expect(find.byType(AttaBottomNavIcon), findsOneWidget);
     expect(
       find.text(
-        '1170 × 240 px · Важный текст и логотипы размещайте в свободной центральной зоне. Не размещайте их под логотипом AT, камерой/Dynamic Island, статус-баром, колокольчиком и кнопкой +.',
+        '1170 × 240 px · Важный текст и логотипы размещайте в свободной центральной зоне. Учитывайте камеру, строку состояния, колокольчик и кнопку поиска.',
       ),
       findsOneWidget,
     );

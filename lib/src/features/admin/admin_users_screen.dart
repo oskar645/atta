@@ -1,3 +1,4 @@
+import 'raffle_date_picker.dart';
 import 'package:atta/src/services/admin_service.dart';
 import 'package:atta/src/services/auth_service.dart';
 import 'package:atta/src/features/admin/admin_support_message_dialog.dart';
@@ -988,9 +989,12 @@ class _RegistrationStatsViewState extends State<_RegistrationStatsView> {
                   if (years.isNotEmpty)
                     DecoratedBox(
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF5F7FA),
+                        color:
+                            Theme.of(context).colorScheme.surfaceContainerLow,
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: const Color(0xFFE6EAF0)),
+                        border: Border.all(
+                            color:
+                                Theme.of(context).colorScheme.outlineVariant),
                       ),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -1061,7 +1065,7 @@ class _RegistrationStatsViewState extends State<_RegistrationStatsView> {
                 compareText,
                 key: const ValueKey('registration-month-comparison'),
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: const Color(0xFF667085),
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                       fontWeight: FontWeight.w600,
                     ),
               ),
@@ -1314,17 +1318,25 @@ class _RegistrationRangeSelector extends StatelessWidget {
 
   Future<void> _selectRange(BuildContext context) async {
     final today = DateUtils.dateOnly(DateTime.now());
-    final selected = await showDateRangePicker(
-      context: context,
-      firstDate: DateTime(2020),
+    final first = DateTime(2020);
+    final start = await showRaffleDatePicker(
+      context,
+      initialDate: range?.start ?? today,
+      firstDate: first,
       lastDate: today,
-      initialDateRange: range,
-      helpText: 'Регистрации за период',
-      cancelText: 'Отмена',
-      confirmText: 'Показать',
-      saveText: 'Показать',
+      title: 'Начало периода',
     );
-    if (selected != null) await onChanged(selected);
+    if (start == null || !context.mounted) return;
+    final end = await showRaffleDatePicker(
+      context,
+      initialDate: range?.end ?? start,
+      firstDate: start,
+      lastDate: today,
+      title: 'Конец периода',
+    );
+    if (end != null && context.mounted) {
+      await onChanged(DateTimeRange(start: start, end: end));
+    }
   }
 
   @override
@@ -1332,9 +1344,9 @@ class _RegistrationRangeSelector extends StatelessWidget {
     final selectedRange = range;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: const Color(0xFFF7F9FC),
+        color: Theme.of(context).colorScheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFE3E8EF)),
+        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -1361,7 +1373,7 @@ class _RegistrationRangeSelector extends StatelessWidget {
                         : '${count ?? 0} ${_RegistrationStatsViewState._registrationsWord(count ?? 0)}',
                     key: const ValueKey('registration-custom-range-count'),
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: const Color(0xFF667085),
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                   ),
                 ],
@@ -1423,7 +1435,7 @@ class _RegistrationSummaryCard extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: textTheme.bodySmall?.copyWith(
-                  color: const Color(0xFF667085),
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -1470,9 +1482,9 @@ class _RegistrationYearChart extends StatelessWidget {
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: const Color(0xFFE8ECF2)),
+        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
       ),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
@@ -1539,8 +1551,8 @@ class _RegistrationMonthBar extends StatelessWidget {
             ? const Color(0xFF98A2B3)
             : const Color(0xFFD9DEE7);
     final labelColor = isCurrent || isSelected
-        ? const Color(0xFF101828)
-        : const Color(0xFF667085);
+        ? Theme.of(context).colorScheme.onSurface
+        : Theme.of(context).colorScheme.onSurfaceVariant;
 
     return Semantics(
       button: true,
@@ -1561,7 +1573,7 @@ class _RegistrationMonthBar extends StatelessWidget {
                   child: Text(
                     '${row.count}',
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: const Color(0xFF667085),
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                           fontWeight: FontWeight.w700,
                         ),
                   ),
