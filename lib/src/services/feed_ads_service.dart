@@ -205,6 +205,7 @@ class FeedAdsService {
 
   Future<FeedAd> updateAd({
     required String adId,
+    Map<String, dynamic>? campaign,
     required String title,
     required String imageUrl,
     String? targetUrl,
@@ -212,6 +213,7 @@ class FeedAdsService {
   }) async {
     _debugSource('FeedAds source: Timeweb');
     final body = <String, dynamic>{
+      if (campaign != null) 'campaign': campaign,
       'title': title.trim(),
       'image_url': imageUrl.trim(),
       'duration_days': durationDays,
@@ -231,6 +233,7 @@ class FeedAdsService {
 
   Future<FeedAd> updateAdWithImage({
     required String adId,
+    Map<String, dynamic>? campaign,
     required String title,
     required String imageUrl,
     String? targetUrl,
@@ -239,6 +242,7 @@ class FeedAdsService {
     String imageContentType = 'image/jpeg',
   }) async {
     final updated = await updateAd(
+      campaign: campaign,
       adId: adId,
       title: title,
       imageUrl: imageUrl,

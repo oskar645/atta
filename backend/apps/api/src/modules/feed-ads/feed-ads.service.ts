@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import {
   BadRequestException,
   Injectable,
@@ -13,6 +14,33 @@ import { RateLimitService } from '../rate-limit/rate-limit.service';
 import { StorageService } from '../storage/storage.service';
 import { UploadedImageFile } from '../storage/uploaded-image-file.type';
 import { AdminDashboardSignal } from '../../common/admin-dashboard-signal';
+
+const campaignSchema = z.object({
+  advertiser: z.string().trim().max(200).default(''),
+  erid: z.string().trim().regex(/^[A-Za-z0-9_-]{0,100}$/).default(''),
+  description: z.string().trim().max(500).default(''),
+  order: z.number().int().min(0).max(999).default(0),
+  start: z.string().datetime().nullable().default(null),
+  end: z.string().datetime().nullable().default(null),
+  archived: z.boolean().default(false),
+}).strict().refine(c => (!c.start && !c.end) ||
+  (c.start && c.end && Date.parse(c.start)<Date.parse(c.end)));
+
+function campaignOf(ad: object) {
+  return campaignSchema.parse(('campaign' in ad && ad.campaign) || {});
+}
+
+function fields(body: Record<string,unknown>) {
+  const validated=z.object({
+    campaign:campaignSchema.optional(),
+    duration_days:z.coerce.number().int().min(1).max(3650).optional(),
+    placement:z.literal('home').optional(),
+    image_url:z.string().trim().max(2048).refine(v=>!v||/^https?:\/\//i.test(v)&&z.string().url().safeParse(v).success).optional(),
+  }).safeParse(body);
+  if(!validated.success)throw new BadRequestException('Проверьте параметры кампании');
+  const campaign=validated.data.campaign;
+  return campaign ? {campaign,...(campaign.archived?{isActive:false}:{})}:{};
+}
 
 type FeedAdInput = Record<string, unknown>;
 type CounterSource = { ip?: string; userAgent?: string };
@@ -46,6 +74,7 @@ export class FeedAdsService {
   }) {
     return {
       id: item.id,
+      campaign: campaignOf(item),
       title: item.title,
       image_url: item.imageUrl,
       target_url: item.targetUrl,
@@ -107,11 +136,13 @@ export class FeedAdsService {
       where: {
         placement: this.placementFromInput(placement),
         isActive: true,
+        AND: [{OR:[{activatedAt:null},{activatedAt:{lte:now}}]}],
         OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
       },
       orderBy: [{ activatedAt: 'asc' }, { createdAt: 'asc' }],
       take: 3,
     });
+    items.sort((a,b)=>campaignOf(a).order-campaignOf(b).order);
     const cursor = (afterId ?? '').trim();
     const currentIndex = cursor
       ? items.findIndex((item) => item.id === cursor)
@@ -134,7 +165,8 @@ export class FeedAdsService {
         imageUrl: (body['image_url'] ?? '').toString().trim(),
         targetUrl: this.normalizeTargetUrl(body['target_url']),
         durationDays: Number(body['duration_days'] ?? 0) || 0,
-        isActive: body['is_active'] == true,
+        isActive: false,
+        ...fields(body),
         placement: this.placementFromInput(body['placement']?.toString()),
         createdById: authUser.userId,
       },
@@ -152,6 +184,7 @@ export class FeedAdsService {
     const item = await this.prisma.feedAd.update({
       where: { id },
       data: {
+        ...fields(body),
         title:
           body['title'] == null
             ? undefined
@@ -181,7 +214,11 @@ export class FeedAdsService {
   async activate(id: string) {
     const ad = await this.ensureExists(id);
     const now = new Date();
-    const expiresAt = new Date(now.getTime() + ad.durationDays * 86400000);
+    const campaign=campaignOf(ad);
+    const activatedAt=campaign.start?new Date(campaign.start):now;
+    const expiresAt=campaign.end?new Date(campaign.end):new Date(now.getTime()+ad.durationDays*86400000);
+    if(campaign.archived||expiresAt<=now||!ad.imageUrl.trim())
+      throw new BadRequestException('Проверьте срок, статус и обложку кампании');
 
     if (!ad.isActive || (ad.expiresAt != null && ad.expiresAt <= now)) {
       const activeCount = await this.prisma.feedAd.count({
@@ -202,7 +239,7 @@ export class FeedAdsService {
       where: { id },
       data: {
         isActive: true,
-        activatedAt: now,
+        activatedAt,
         expiresAt,
       },
     });

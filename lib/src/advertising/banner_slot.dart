@@ -91,11 +91,11 @@ class _Slot extends State<BannerSlot> with WidgetsBindingObserver {
         ad: ad,
         imageFit: widget.fit,
         onTapAd: widget.open,
-        visibleImage: (child) => VisibleImpression(
-            key: ValueKey(ad.id),
+        visibleImage: (displayed,child) => VisibleImpression(
+            key: ValueKey(displayed.id),
             active: active,
             onSeen: () {
-              policy.events.add(ad.id, 'shows');
+              policy.events.add(displayed.id, 'shows');
             },
             child: child),
         video: video != null && active

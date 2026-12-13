@@ -20,7 +20,7 @@ typedef FeedAdDebugImageBuilder = Widget Function(
 class FeedAdBanner extends StatefulWidget {
   final FeedAd ad;
   final Widget? video;
-  final Widget Function(Widget)? visibleImage;
+  final Widget Function(FeedAd,Widget)? visibleImage;
   final VoidCallback? onTap;
   final ValueChanged<FeedAd>? onTapAd;
   final ValueChanged<FeedAd>? onDisplayedAdChanged;
@@ -151,7 +151,7 @@ class _FeedAdBannerState extends State<FeedAdBanner> {
                       imageUrl: imageUrl,
                       imageBuilder: widget.visibleImage == null
                           ? null
-                          : (_, provider) => widget.visibleImage!(
+                          : (_, provider) => widget.visibleImage!(ad,
                               Image(image: provider, fit: widget.imageFit)),
                       fit: widget.imageFit,
                       fadeInDuration: const Duration(milliseconds: 180),
@@ -189,6 +189,36 @@ class _FeedAdBannerState extends State<FeedAdBanner> {
                         ),
                       ),
                     ),
+                  if (ad.campaign.values
+                          .any((v) => v is String && v.isNotEmpty) &&
+                      ['advertiser', 'erid', 'description']
+                          .any((k) => (ad.campaign[k] ?? '') != ''))
+                    Positioned(
+                        right: 4,
+                        top: 4,
+                        child: IconButton.filledTonal(
+                            tooltip: 'О рекламе',
+                            icon: const Icon(Icons.info_outline),
+                            onPressed: () => showDialog<void>(
+                                context: context,
+                                builder: (ctx) => AlertDialog(
+                                        title: const Text('Реклама'),
+                                        content: SingleChildScrollView(
+                                            child: SelectableText([
+                                          if ((ad.campaign['advertiser'] ??
+                                                  '') !=
+                                              '')
+                                            "Рекламодатель — ${ad.campaign['advertiser']}",
+                                          if ((ad.campaign['erid'] ?? '') != '')
+                                            "erid: ${ad.campaign['erid']}",
+                                          ad.campaign['description'] ?? '',
+                                        ].join('\n'))),
+                                        actions: [
+                                          TextButton(
+                                              onPressed: () =>
+                                                  Navigator.pop(ctx),
+                                              child: const Text('Закрыть'))
+                                        ])))),
                   if (widget.showBadge)
                     Positioned(
                       top: 10,

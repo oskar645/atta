@@ -2,6 +2,7 @@ import 'package:uuid/uuid.dart';
 
 class FeedAd {
   final String id;
+  final Map<String, dynamic> campaign;
   final String title;
   final String imageUrl;
   final String targetUrl;
@@ -17,6 +18,7 @@ class FeedAd {
 
   const FeedAd({
     required this.id,
+    this.campaign = const {},
     required this.title,
     required this.imageUrl,
     required this.targetUrl,
@@ -39,7 +41,11 @@ class FeedAd {
     return exp.isBefore(DateTime.now().toUtc());
   }
 
-  bool get isVisibleNow => isActive && !isExpired;
+  bool get isVisibleNow =>
+      isActive &&
+      !isExpired &&
+      campaign['archived'] != true &&
+      (activatedAt == null || !activatedAt!.isAfter(DateTime.now()));
 
   String get displayTitle => title.trim().isEmpty ? 'Реклама' : title.trim();
 
@@ -48,6 +54,7 @@ class FeedAd {
 
   FeedAd copyWith({
     String? id,
+    Map<String, dynamic>? campaign,
     String? title,
     String? imageUrl,
     String? targetUrl,
@@ -63,6 +70,7 @@ class FeedAd {
   }) {
     return FeedAd(
       id: id ?? this.id,
+      campaign: campaign ?? this.campaign,
       title: title ?? this.title,
       imageUrl: imageUrl ?? this.imageUrl,
       targetUrl: targetUrl ?? this.targetUrl,
@@ -120,6 +128,9 @@ class FeedAd {
 
   factory FeedAd.fromMap(Map<String, dynamic> row) {
     return FeedAd(
+      campaign: row['campaign'] is Map
+          ? Map<String, dynamic>.from(row['campaign'])
+          : const {},
       id: (row['id'] ?? '').toString(),
       title: (row['title'] ?? '').toString(),
       imageUrl: (row['image_url'] ?? '').toString(),
@@ -144,6 +155,7 @@ class FeedAd {
   Map<String, dynamic> toMap() {
     return {
       'id': id,
+      if (campaign.isNotEmpty) 'campaign': campaign,
       'title': title.trim(),
       'image_url': imageUrl.trim(),
       'target_url': targetUrl.trim(),

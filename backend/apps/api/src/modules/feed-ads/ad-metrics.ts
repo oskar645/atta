@@ -55,7 +55,7 @@ export class AdMetrics implements OnModuleInit, OnModuleDestroy {
     await this.db.$transaction(async tx=>{
       for(const {id,unit,kind} of [...items].sort((a,b)=>a.unit.localeCompare(b.unit)||a.id.localeCompare(b.id))){
         const accepted=await tx.$executeRaw`INSERT INTO ad_receipts(id)
-          SELECT ${id}::uuid FROM feed_ads WHERE id=${unit}::uuid AND is_active
+          SELECT ${id}::uuid FROM feed_ads WHERE id=${unit}::uuid AND is_active AND (activated_at IS NULL OR activated_at<=now())
             AND (expires_at IS NULL OR expires_at>now()) ON CONFLICT DO NOTHING`;
         if(!accepted)continue;
         if(kind==='shows'||kind==='clicks'){

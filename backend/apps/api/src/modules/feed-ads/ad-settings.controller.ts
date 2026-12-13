@@ -28,9 +28,9 @@ export class AdSettingsController {
     const config = publicSettings(row.config, process.env.ADS_PRODUCTION === 'true');
     const slides = config.house && (config.rotate || config.slides.some(s => s !== 'house'))
       ? await this.db.$queryRaw<{id:string; url:string|null}[]>`
-        SELECT a.id, a.title, a.image_url, a.target_url, a.is_active, a.created_at, a.expires_at, v.url FROM feed_ads a LEFT JOIN ad_videos v ON v.cover=a.image_url
-        WHERE a.is_active AND (a.expires_at IS NULL OR a.expires_at > now())
-        ORDER BY a.activated_at, a.created_at LIMIT 3` : [];
+        SELECT a.id, a.campaign, a.title, a.image_url, a.target_url, a.is_active, a.created_at, a.expires_at, v.url FROM feed_ads a LEFT JOIN ad_videos v ON v.cover=a.image_url
+        WHERE a.is_active AND (a.activated_at IS NULL OR a.activated_at<=now()) AND (a.expires_at IS NULL OR a.expires_at > now())
+        ORDER BY coalesce((a.campaign->>'order')::int,0), a.activated_at, a.created_at LIMIT 3` : [];
     const result = {version:row.version, config, slides};
     await this.redis.setWithTtl(key, JSON.stringify(result), 10).catch(() => {});
     return result;

@@ -78,7 +78,7 @@ class _AdminAdsTabState extends State<AdminAdsTab> {
             ),
             const SizedBox(height: 10),
             Text(
-              'Показывается только одна активная реклама. Новая активная запись автоматически выключает предыдущую. После окончания срока баннер сам исчезает с главной.',
+              'Одновременно можно включить до трёх баннеров. Позиции определяются порядком, затем временем активации. Для видеоролика выберите источник «Видео ATTA» в управлении.',
               style: TextStyle(color: Theme.of(context).colorScheme.outline),
             ),
             const SizedBox(height: 8),
@@ -132,6 +132,9 @@ class _AdCard extends StatelessWidget {
   }
 
   String _statusLabel() {
+    if (ad.campaign['archived'] == true) return 'Архив';
+    if (ad.isActive && !ad.isExpired && !ad.isVisibleNow)
+      return 'Запланирована';
     if (ad.isVisibleNow) return 'Активна';
     if (ad.isExpired) return 'Срок закончился';
     if (ad.isActive && ad.expiresAt == null) return 'Активна без срока';
@@ -231,7 +234,7 @@ class _AdCard extends StatelessWidget {
               children: [
                 FilledButton.tonalIcon(
                   style: AttaActionButtonColors.tonalStyle(context),
-                  onPressed: ad.isVisibleNow
+                  onPressed: ad.campaign['archived'] == true || ad.isVisibleNow
                       ? null
                       : () async {
                           try {
@@ -278,6 +281,15 @@ class _AdCard extends StatelessWidget {
                   icon: const Icon(Icons.edit),
                   label: const Text('Изменить'),
                 ),
+                OutlinedButton.icon(
+                    onPressed: () async {
+                      final saved = await showDialog<bool>(
+                          context: context,
+                          builder: (_) => _AdEditorDialog(copy: ad));
+                      if (saved == true) onChanged();
+                    },
+                    icon: const Icon(Icons.copy),
+                    label: const Text('Дублировать')),
                 OutlinedButton.icon(
                   onPressed: () async {
                     final shouldDelete = await showDialog<bool>(
@@ -351,10 +363,12 @@ class _MetaPill extends StatelessWidget {
 
 class _AdEditorDialog extends StatefulWidget {
   final FeedAd? existing;
+  final FeedAd? copy;
   final VoidCallback? onUploadedImage;
 
   const _AdEditorDialog({
     this.existing,
+    this.copy,
     this.onUploadedImage,
   });
 
@@ -366,13 +380,39 @@ class _AdEditorDialogState extends State<_AdEditorDialog> {
   static const List<int> _durations = [1, 2, 5, 10, 15, 20, 30];
   final ImagePicker _picker = ImagePicker();
 
+  FeedAd? get seed => widget.existing ?? widget.copy;
+  late final Map<String, dynamic> campaign = {
+    ...?seed?.campaign,
+    if (widget.copy != null) ...{
+      'archived': false,
+      'erid': '',
+      'start': null,
+      'end': null
+    }
+  };
+  Future<void> dates() async {
+    final now = DateTime.now();
+    final period = await showDateRangePicker(
+        context: context,
+        firstDate: DateTime(now.year, now.month, now.day),
+        lastDate: DateTime(now.year + 5));
+    if (period == null || !mounted) return;
+    setState(() {
+      campaign['start'] = period.start.toUtc().toIso8601String();
+      campaign['end'] =
+          DateTime(period.end.year, period.end.month, period.end.day + 1)
+              .toUtc()
+              .toIso8601String();
+    });
+  }
+
   late final TextEditingController _titleCtrl =
-      TextEditingController(text: widget.existing?.title ?? '');
+      TextEditingController(text: seed?.title ?? '');
   late final TextEditingController _imageCtrl =
-      TextEditingController(text: widget.existing?.imageUrl ?? '');
+      TextEditingController(text: seed?.imageUrl ?? '');
   late final TextEditingController _linkCtrl =
-      TextEditingController(text: widget.existing?.targetUrl ?? '');
-  late int _durationDays = widget.existing?.durationDays ?? 10;
+      TextEditingController(text: seed?.targetUrl ?? '');
+  late int _durationDays = seed?.durationDays ?? 10;
   bool _saving = false;
   bool _uploadingImage = false;
   _EditedAdImage? _pendingImage;
@@ -455,7 +495,7 @@ class _AdEditorDialogState extends State<_AdEditorDialog> {
           durationDays: _durationDays,
         );
         final saved = await ads.createAdWithImage(
-          ad: draft,
+          ad: draft.copyWith(campaign: campaign),
           imageBytes: upload?.bytes,
           imageContentType: upload?.type ?? 'image/jpeg',
         );
@@ -463,6 +503,7 @@ class _AdEditorDialogState extends State<_AdEditorDialog> {
       } else {
         await ads.updateAdWithImage(
           adId: widget.existing!.id,
+          campaign: campaign,
           title: title,
           imageUrl: imageUrl,
           targetUrl: targetUrlChanged ? targetUrl : null,
@@ -598,6 +639,45 @@ class _AdEditorDialogState extends State<_AdEditorDialog> {
                 onChanged: (_) => setState(() {}),
               ),
               const SizedBox(height: 12),
+              ExpansionTile(
+                  title: const Text('Кампания и маркировка'),
+                  maintainState: true,
+                  children: [
+                    for (final field in {
+                      'advertiser': 'Рекламодатель',
+                      'erid': 'ERID',
+                      'description': 'Описание'
+                    }.entries)
+                      TextFormField(
+                          initialValue: campaign[field.key] ?? '',
+                          decoration: InputDecoration(labelText: field.value),
+                          onChanged: (v) => campaign[field.key] = v.trim()),
+                    TextFormField(
+                        initialValue: "${campaign['order'] ?? 0}",
+                        keyboardType: TextInputType.number,
+                        decoration:
+                            const InputDecoration(labelText: 'Порядок (0–999)'),
+                        onChanged: (v) => campaign['order'] = int.tryParse(v)),
+                    TextButton(
+                        onPressed: dates,
+                        child: const Text('Задать даты следующей активации')),
+                    if (campaign['start'] != null)
+                      ListTile(
+                          title: Text(
+                              "${DateTime.parse(campaign['start']).toLocal().toString().substring(0, 10)} — ${DateTime.parse(campaign['end']).toLocal().subtract(const Duration(seconds: 1)).toString().substring(0, 10)}"),
+                          trailing: IconButton(
+                              icon: const Icon(Icons.clear),
+                              onPressed: () => setState(() {
+                                    campaign['start'] = null;
+                                    campaign['end'] = null;
+                                  }))),
+                    if (widget.existing != null)
+                      SwitchListTile(
+                          title: const Text('Архив · остановить показы'),
+                          value: campaign['archived'] == true,
+                          onChanged: (v) =>
+                              setState(() => campaign['archived'] = v)),
+                  ]),
               TextField(
                 controller: _imageCtrl,
                 decoration: const InputDecoration(

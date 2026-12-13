@@ -94,7 +94,7 @@ class _VideoState extends State<HouseVideo> with WidgetsBindingObserver {
     }
   }
 
-  void stop() {
+  void stop({bool rebuild=true}) {
     generation++;
     delay?.cancel();
     delay = null;
@@ -103,14 +103,14 @@ class _VideoState extends State<HouseVideo> with WidgetsBindingObserver {
     player = null;
     if (old != null) {
       unawaited(old.dispose().catchError((Object _) {}));
-      if (mounted) setState(() {});
+      if (mounted&&rebuild) setState(() {});
     }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    stop();
+    stop(rebuild:false);
     super.dispose();
   }
 
