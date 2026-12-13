@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import '../advertising/banner_slot.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -59,7 +60,9 @@ class _State extends State<TopBannerHeaderBackground> {
     if (b == null || !b.hasLink) return;
     final uri = Uri.tryParse(b.targetUrl);
     if (uri == null || uri.scheme != 'https') return;
-    unawaited(widget.service.click(b));
+    if (widget.active == null || kReleaseMode) {
+      unawaited(widget.service.click(b));
+    }
     await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
@@ -92,7 +95,8 @@ class _State extends State<TopBannerHeaderBackground> {
                       ? child
                       : VisibleImpression(
                           key: ValueKey(b.id),
-                          active: widget.active! &&
+                          active: kReleaseMode &&
+                              widget.active! &&
                               ModalRoute.isCurrentOf(context) != false,
                           onSeen: () => unawaited(widget.service.impression(b)),
                           child: child),

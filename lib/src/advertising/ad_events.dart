@@ -12,7 +12,9 @@ class AdEvents {
   void add(String unit, String kind) {
     if (!kReleaseMode || kIsWeb || closed || queue.length >= 40) return;
     if (![TargetPlatform.android, TargetPlatform.iOS]
-        .contains(defaultTargetPlatform)) return;
+        .contains(defaultTargetPlatform)) {
+      return;
+    }
     queue.add({'unit': unit, 'kind': kind, 'id': const Uuid().v4()});
     timer ??= Timer(const Duration(seconds: 5), flush);
   }
@@ -33,15 +35,17 @@ class AdEvents {
           }).timeout(const Duration(seconds: 8));
           break;
         } catch (_) {
-          if (attempt == 0)
+          if (attempt == 0) {
             await Future<void>.delayed(const Duration(seconds: 5));
+          }
         }
       }
     } finally {
       queue.removeRange(0, batch.length);
       sending = false;
-      if (queue.isNotEmpty && !closed)
+      if (queue.isNotEmpty && !closed) {
         timer ??= Timer(const Duration(seconds: 5), flush);
+      }
     }
   }
 

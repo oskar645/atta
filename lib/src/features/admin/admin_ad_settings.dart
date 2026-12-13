@@ -43,10 +43,11 @@ class _Settings extends State<AdminAdSettings>
         });
         data = {...current, ...result as Map};
         review = false;
-        if (mounted)
+        if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(
               content: Text(
                   stop ? 'Внешняя реклама отключена' : 'Настройки сохранены')));
+        }
       } else {
         data = await api.get(path, authorized: true) as Map;
         review = false;
@@ -75,7 +76,9 @@ class _Settings extends State<AdminAdSettings>
                               child: const Text('Отключить'))
                         ])) ==
             true &&
-        mounted) await load(stop: true);
+        mounted) {
+      await load(stop: true);
+    }
   }
 
   Widget toggle(String key, String label, [Map? target]) {

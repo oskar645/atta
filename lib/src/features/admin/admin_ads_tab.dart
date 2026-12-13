@@ -133,8 +133,9 @@ class _AdCard extends StatelessWidget {
 
   String _statusLabel() {
     if (ad.campaign['archived'] == true) return 'Архив';
-    if (ad.isActive && !ad.isExpired && !ad.isVisibleNow)
+    if (ad.isActive && !ad.isExpired && !ad.isVisibleNow) {
       return 'Запланирована';
+    }
     if (ad.isVisibleNow) return 'Активна';
     if (ad.isExpired) return 'Срок закончился';
     if (ad.isActive && ad.expiresAt == null) return 'Активна без срока';
@@ -433,16 +434,18 @@ class _AdEditorDialogState extends State<_AdEditorDialog> {
       if (file == null) return;
       if (await file.length() > 20 * 1024 * 1024) throw StateError('Размер');
       final url = await ads.prepareVideo(await file.readAsBytes());
-      if (mounted)
+      if (mounted) {
         setState(() {
           _pendingImage = null;
           _imageCtrl.text = url;
         });
+      }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         showAppSnack(context,
             'Не удалось подготовить MP4. Проверьте формат, размер и доступность сервера.',
             isError: true);
+      }
     } finally {
       if (mounted) setState(() => _uploadingImage = false);
     }
@@ -538,8 +541,9 @@ class _AdEditorDialogState extends State<_AdEditorDialog> {
         _imageCtrl.clear();
       });
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         showAppSnack(context, 'Не удалось открыть изображение', isError: true);
+      }
     } finally {
       if (mounted) setState(() => _uploadingImage = false);
     }

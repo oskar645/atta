@@ -60,7 +60,12 @@ class NativeCards(private val ctx: Context, messenger: BinaryMessenger) :
     }
 
     override fun create(context: Context, viewId: Int, args: Any?): PlatformView =
-        requireNotNull(ready.remove(args as String))
+        ready.remove(args as? String ?: "") ?: object : PlatformView {
+            // A route can close while Flutter is scheduling view creation.
+            private val detached = View(context)
+            override fun getView(): View = detached
+            override fun dispose() = Unit
+        }
 
     private class Card(ctx: Context, private val ad: NativeAd, dark: Boolean, w: Int, h: Int) : PlatformView {
         private val root = NativeAdView(ctx)

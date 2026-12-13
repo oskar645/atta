@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import '../services/api/api_client.dart';
 import '../models/feed_ad.dart';
+import '../utils/media_url.dart';
 import '../services/auth/token_storage.dart';
 
 class AdConfig extends ChangeNotifier with WidgetsBindingObserver {
@@ -76,16 +77,30 @@ class AdConfig extends ChangeNotifier with WidgetsBindingObserver {
           .timeout(const Duration(seconds: 6)) as Map;
       final c = next['config'] as Map;
       if (next['version'] is! int ||
+          next['version'] < (_value['version'] ?? 0) ||
+          c['external'] is! bool ||
+          c['test'] is! bool ||
+          c['interval'] is! int ||
+          c['interval'] < 5 ||
+          c['interval'] > 50 ||
+          c['perSession'] is! int ||
+          c['perSession'] < 1 ||
+          c['perSession'] > 100 ||
+          ![1, 2].contains(c['perScreen']) ||
           c['house'] is! bool ||
           c['minBuild'] is! int ||
           c['slides'] is! List ||
           c['slides'].length != 3 ||
           next['slides'] is! List ||
-          !(next['slides'] as List).every((e) => e is Map && e['id'] is String))
+          next['slides'].length > 3 ||
+          !(next['slides'] as List)
+              .every((e) => e is Map && e['id'] is String)) {
         return;
-      if (_build == 0)
+      }
+      if (_build == 0 && c['external'] == true) {
         _build =
             int.tryParse((await PackageInfo.fromPlatform()).buildNumber) ?? 0;
+      }
       if (verified && c['external'] == true && _cohort == 100) {
         final prefs = await SharedPreferences.getInstance();
         const key = 'atta.ads.cohort';
@@ -126,7 +141,9 @@ class AdConfig extends ChangeNotifier with WidgetsBindingObserver {
   String? video(String id) {
     if (source(id) != 'video' || config['video'] != true) return null;
     final url = _value['slides'][_index(id)]['url'];
-    return url is String && Uri.tryParse(url)?.scheme == 'https' ? url : null;
+    if (url is! String || Uri.tryParse(url)?.scheme != 'https') return null;
+    final resolved = resolvePublicMediaUrl(url, categoryHint: 'videos');
+    return Uri.tryParse(resolved)?.scheme == 'https' ? resolved : null;
   }
 
   bool get loop => config['loop'] == true;
@@ -151,7 +168,9 @@ class AdConfig extends ChangeNotifier with WidgetsBindingObserver {
         config['yandex'] != true ||
         config['minBuild'] is! int ||
         config['minBuild'] < 1 ||
-        build < config['minBuild']) return null;
+        build < config['minBuild']) {
+      return null;
+    }
     final platform = switch (os) {
       TargetPlatform.iOS => 'ios',
       TargetPlatform.android => 'android',
@@ -172,7 +191,9 @@ class AdConfig extends ChangeNotifier with WidgetsBindingObserver {
         rollout is! int ||
         rollout > 100 ||
         cohort < 0 ||
-        cohort >= rollout) return null;
+        cohort >= rollout) {
+      return null;
+    }
     final id = units[slot];
     return id is String && RegExp(r'^R-M-\d{1,15}-\d{1,12}$').hasMatch(id)
         ? id

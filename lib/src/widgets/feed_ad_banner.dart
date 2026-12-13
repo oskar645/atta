@@ -20,7 +20,7 @@ typedef FeedAdDebugImageBuilder = Widget Function(
 class FeedAdBanner extends StatefulWidget {
   final FeedAd ad;
   final Widget? video;
-  final Widget Function(FeedAd,Widget)? visibleImage;
+  final Widget Function(FeedAd, Widget)? visibleImage;
   final VoidCallback? onTap;
   final ValueChanged<FeedAd>? onTapAd;
   final ValueChanged<FeedAd>? onDisplayedAdChanged;
@@ -151,8 +151,8 @@ class _FeedAdBannerState extends State<FeedAdBanner> {
                       imageUrl: imageUrl,
                       imageBuilder: widget.visibleImage == null
                           ? null
-                          : (_, provider) => widget.visibleImage!(ad,
-                              Image(image: provider, fit: widget.imageFit)),
+                          : (_, provider) => widget.visibleImage!(
+                              ad, Image(image: provider, fit: widget.imageFit)),
                       fit: widget.imageFit,
                       fadeInDuration: const Duration(milliseconds: 180),
                       fadeOutDuration: const Duration(milliseconds: 120),

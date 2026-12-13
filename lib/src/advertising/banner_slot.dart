@@ -81,17 +81,19 @@ class _Slot extends State<BannerSlot> with WidgetsBindingObserver {
     if (mode != next) {
       mode = next;
       timer?.cancel();
-      if (rotate)
+      if (rotate) {
         timer = Timer(Duration(seconds: video == null ? 6 : 16), () {
-          if (mounted)
+          if (mounted) {
             setState(() => selected = slides[(index + 1) % slides.length].id);
+          }
         });
+      }
     }
     final house = FeedAdBanner(
         ad: ad,
         imageFit: widget.fit,
         onTapAd: widget.open,
-        visibleImage: (displayed,child) => VisibleImpression(
+        visibleImage: (displayed, child) => VisibleImpression(
             key: ValueKey(displayed.id),
             active: active,
             onSeen: () {

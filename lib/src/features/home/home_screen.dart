@@ -3,6 +3,7 @@ import '../../advertising/ad_config.dart';
 import '../../advertising/native_ad_card.dart';
 import '../../advertising/feed_composer.dart';
 import 'dart:async';
+import 'package:flutter/rendering.dart' show RenderSliver;
 
 import 'package:atta/src/constants/app_install_url.dart';
 import 'package:atta/src/features/auth/guest_auth_prompt.dart';
@@ -1964,6 +1965,13 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
   }
 
   void _scheduleVisibilityCheck() {
+    final threshold = _nextRequestAt;
+    if (threshold != null &&
+        _scrollController.hasClients &&
+        _scrollController.offset >= threshold) {
+      _nextRequestAt = null;
+      _scheduleNative(contextPolicy);
+    }
     if (_scrollController.hasClients &&
         _scrollController.position.extentAfter < 900) {
       unawaited(widget.onLoadMore());
@@ -2376,7 +2384,10 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
   final _native = <int, NativeTicket>{};
   NativeTicket? _pending;
   Object? _identity;
-  int _requestedCount = 0;
+  final _gridStart = GlobalKey();
+  int _failedPage = -1;
+  double? _nextRequestAt;
+  bool _checkingNative = false;
   void _resetNative() {
     _pending?.release();
     _pending = null;
@@ -2384,7 +2395,8 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
       ticket.release();
     }
     _native.clear();
-    _requestedCount = 0;
+    _failedPage = -1;
+    _nextRequestAt = null;
   }
 
   void _scheduleNative(AdConfig? policy) {
@@ -2415,19 +2427,64 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
     }
     if (!enabled ||
         !widget.adTabActive ||
+        _checkingNative ||
         _pending != null ||
-        widget.items.length <= _requestedCount ||
+        _failedPage == widget.items.length ||
         settings?['interval'] is! int ||
         settings?['perSession'] is! int ||
         policy.used >= settings?['perSession'] ||
-        widget.items.length < settings?['interval']) return;
-    final previousCount = _requestedCount;
-    _requestedCount = widget.items.length;
-    final ticket = NativeTicket();
-    _pending = ticket;
+        widget.items.length < settings?['interval']) {
+      return;
+    }
+    _checkingNative = true;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted || ticket.released) return;
+      _checkingNative = false;
+      if (!mounted ||
+          identity != _identity ||
+          !_scrollController.hasClients ||
+          ModalRoute.of(context)?.isCurrent == false ||
+          !widget.adTabActive) {
+        return;
+      }
       final size = Size(width, width / 0.72);
+      final scroll = _scrollController.position;
+      final rowHeight = size.height + 8;
+      double origin() {
+        final render = _gridStart.currentContext?.findRenderObject();
+        return render is RenderSliver && render.geometry != null
+            ? render.constraints.precedingScrollExtent
+            : 0;
+      }
+
+      int safeIndex() =>
+          2 *
+          ((scroll.pixels + scroll.viewportDimension - origin()) / rowHeight)
+              .ceil();
+      final previous = _native.keys.lastOrNull ?? -1;
+      final spacing = settings!['perScreen'] == 2 ? 2 : 1;
+      final previousInView = _native.keys.toList();
+      final minIndex = previousInView.length < spacing
+          ? 0
+          : previousInView[previousInView.length - spacing] +
+              2 * (scroll.viewportDimension / rowHeight).ceil();
+      final safe = safeIndex();
+      final positions = adPositions(
+          count: widget.items.length,
+          protected: (i) => widget.items[i].primaryActivePromotion != null,
+          firstSafe: safe > minIndex ? safe : minIndex,
+          previous: previous,
+          interval: settings['interval']);
+      if (positions.isEmpty) return;
+      final index = positions.single;
+      final threshold = origin() +
+          ((index + _native.length) ~/ 2) * rowHeight -
+          2 * scroll.viewportDimension;
+      if (threshold > scroll.pixels) {
+        _nextRequestAt = threshold;
+        return;
+      }
+      final ticket = NativeTicket();
+      _pending = ticket;
       final loaded = await ticket.prepare(policy, size, dark, slot);
       if (!mounted || ticket.released) return;
       _pending = null;
@@ -2435,28 +2492,18 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
           policy.unit(slot) == null ||
           !widget.adTabActive ||
           !_scrollController.hasClients ||
-          ModalRoute.of(context)?.isCurrent == false) {
+          _scrollController.position != scroll ||
+          ModalRoute.of(context)?.isCurrent == false ||
+          index >= widget.items.length ||
+          index < safeIndex() ||
+          widget.items[index].primaryActivePromotion != null ||
+          policy.used >= settings['perSession']) {
         ticket.release();
-        return;
-      }
-      final scroll = _scrollController.position;
-      // Even if all content above the grid disappeared, this row would
-      // still be below the visible viewport.
-      final safe = 2 *
-          ((scroll.pixels + scroll.viewportDimension) / (size.height + 8))
-              .ceil();
-      final positions = adPositions(
-          count: widget.items.length,
-          protected: (i) => widget.items[i].primaryActivePromotion != null,
-          firstSafe: safe > previousCount ? safe : previousCount,
-          previous: _native.keys.lastOrNull ?? -1,
-          interval: settings!['interval']);
-      if (positions.isEmpty) {
-        ticket.release();
+        _failedPage = widget.items.length;
         return;
       }
       policy.used++;
-      setState(() => _native[positions.single] = ticket);
+      setState(() => _native[index] = ticket);
     });
   }
 
@@ -2498,6 +2545,7 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
     final tailCount = remainingAfterHead - middleCount;
     final slivers = <Widget>[
       SliverPadding(
+        key: _gridStart,
         padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
         sliver: SliverGrid(
           gridDelegate: gridDelegate,
