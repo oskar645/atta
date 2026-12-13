@@ -1,4 +1,3 @@
-#if DEBUG
 import Flutter
 import UIKit
 import YandexMobileAds
@@ -22,9 +21,15 @@ final class NativeCards: NSObject, @preconcurrency FlutterPlatformViewFactory {
       guard call.method == "prepare", self.ready.count + self.pending.count < 2,
             let width = args["width"] as? NSNumber, let height = args["height"] as? NSNumber
       else { return result(false) }
+      guard let unit = args["unit"] as? String else { return result(false) }
+      var allowed = unit.range(of: "^R-M-[0-9]{1,15}-[0-9]{1,12}$", options: .regularExpression) != nil
+      #if DEBUG
+      allowed = allowed || unit == "demo-native-content-yandex"
+      #endif
+      guard allowed else { return result(false) }
       let loader = NativeAdLoader()
       self.pending[key] = loader
-      let request = AdRequest(adUnitID: "demo-native-content-yandex")
+      let request = AdRequest(adUnitID: unit)
       loader.loadAd(with: request, options: NativeAdOptions()) { [weak self] response in
         guard let self, self.pending.removeValue(forKey: key) != nil,
               case let .success(ad) = response else { return result(false) }
@@ -107,4 +112,3 @@ final class NativeCards: NSObject, @preconcurrency FlutterPlatformViewFactory {
     }
   }
 }
-#endif

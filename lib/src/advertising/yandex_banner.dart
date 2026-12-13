@@ -5,21 +5,23 @@ import 'ad_config.dart';
 
 Future<void> initializeYandex() => _Banner.init ??= _Banner.initialize();
 
-class YandexDemoBanner extends StatefulWidget {
-  const YandexDemoBanner(
+class YandexBanner extends StatefulWidget {
+  const YandexBanner(
       {super.key,
+      required this.unit,
       required this.width,
       required this.height,
       required this.fallback,
       required this.config});
+  final String unit;
   final int width, height;
   final Widget fallback;
   final AdConfig config;
   @override
-  State<YandexDemoBanner> createState() => _Banner();
+  State<YandexBanner> createState() => _Banner();
 }
 
-class _Banner extends State<YandexDemoBanner> {
+class _Banner extends State<YandexBanner> {
   static Future<void>? init;
   BannerAd? banner;
   StreamSubscription<BannerAdLoadState>? subscription;
@@ -57,7 +59,7 @@ class _Banner extends State<YandexDemoBanner> {
           if (s.height > widget.height || s.width > widget.width) fail();
         }
       });
-      await ad.load(const AdRequest(adUnitId: 'demo-banner-yandex'));
+      await ad.load(AdRequest(adUnitId: widget.unit));
       if (mounted && !failed) setState(() {});
     } catch (_) {
       fail();

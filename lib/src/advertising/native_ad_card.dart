@@ -9,13 +9,16 @@ class NativeTicket {
   static const channel = MethodChannel('atta/native');
   final id = const Uuid().v4();
   bool released = false;
-  Future<bool> prepare(AdConfig policy, Size size, bool dark) async {
-    if (!policy.testAllowed || !policy.reserve()) return false;
+  Future<bool> prepare(
+      AdConfig policy, Size size, bool dark, String slot) async {
+    final unit = policy.unit(slot);
+    if (unit == null || !policy.reserve()) return false;
     try {
       await initializeYandex().timeout(const Duration(seconds: 5));
-      if (released || !policy.testAllowed) return false;
+      if (released || policy.unit(slot) != unit) return false;
       return await channel.invokeMethod<bool>('prepare', {
             'key': id,
+            'unit': unit,
             'width': size.width.floor(),
             'height': size.height.floor(),
             'dark': dark

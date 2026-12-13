@@ -31,9 +31,13 @@ class NativeCards(private val ctx: Context, messenger: BinaryMessenger) :
                 }
                 "prepare" -> {
                     if (pending.size + ready.size >= 2) return@setMethodCallHandler result.success(false)
+                    val unit = call.argument<String>("unit") ?: return@setMethodCallHandler result.success(false)
+                    val debug = ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
+                    if (!(debug && unit == "demo-native-content-yandex") &&
+                        !Regex("R-M-[0-9]{1,15}-[0-9]{1,12}").matches(unit)) return@setMethodCallHandler result.success(false)
                     val loader = NativeAdLoader(ctx)
                     pending[key] = loader
-                    loader.loadAd(AdRequest.Builder("demo-native-content-yandex").build(),
+                    loader.loadAd(AdRequest.Builder(unit).build(),
                         object : NativeAdLoadListener {
                             override fun onAdFailedToLoad(error: AdRequestError) {
                                 pending.remove(key)

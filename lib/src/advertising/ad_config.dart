@@ -1,3 +1,5 @@
+import 'dart:math';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'ad_events.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -16,6 +18,16 @@ class AdConfig extends ChangeNotifier with WidgetsBindingObserver {
   DateTime? _received;
   Map _value = const {};
   int _build = 0;
+  int _cohort = 100;
+  static const verified =
+      kReleaseMode && bool.fromEnvironment('ATTA_ADS_VERIFIED');
+  static const demo = kDebugMode && bool.fromEnvironment('ATTA_ADS_DEMO');
+  @visibleForTesting
+  AdConfig.preview(Map data, {int build = 1}) {
+    _value = data;
+    _build = build;
+  }
+
   int _requests = 0;
   final _window = Stopwatch()..start();
   AdConfig() {
@@ -74,6 +86,12 @@ class AdConfig extends ChangeNotifier with WidgetsBindingObserver {
       if (_build == 0)
         _build =
             int.tryParse((await PackageInfo.fromPlatform()).buildNumber) ?? 0;
+      if (verified && c['external'] == true && _cohort == 100) {
+        final prefs = await SharedPreferences.getInstance();
+        const key = 'atta.ads.cohort';
+        _cohort = prefs.getInt(key) ?? Random.secure().nextInt(100);
+        await prefs.setInt(key, _cohort);
+      }
       if (_closed) return;
       _received = DateTime.now();
       if (jsonEncode(_value) != jsonEncode(next)) {
@@ -113,18 +131,52 @@ class AdConfig extends ChangeNotifier with WidgetsBindingObserver {
 
   bool get loop => config['loop'] == true;
   int used = 0;
-  bool demo(String id) => source(id) == 'yandex' && testAllowed;
-  bool get testAllowed {
-    if (!kDebugMode || !const bool.fromEnvironment('ATTA_ADS_DEMO'))
-      return false;
-    final os =
-        config[defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android'];
-    return config['external'] == true &&
-        config['yandex'] == true &&
-        config['test'] == true &&
-        os is Map &&
-        os['enabled'] == true &&
-        _build >= config['minBuild'];
+  String? unit(String slot) => selectUnit(config,
+      slot: slot,
+      os: defaultTargetPlatform,
+      build: _build,
+      cohort: _cohort,
+      demo: demo,
+      verified: verified);
+
+  static String? selectUnit(Map config,
+      {required String slot,
+      required TargetPlatform os,
+      required int build,
+      required int cohort,
+      required bool demo,
+      required bool verified}) {
+    if (!['home', 'category', 'carousel'].contains(slot) ||
+        config['external'] != true ||
+        config['yandex'] != true ||
+        config['minBuild'] is! int ||
+        config['minBuild'] < 1 ||
+        build < config['minBuild']) return null;
+    final platform = switch (os) {
+      TargetPlatform.iOS => 'ios',
+      TargetPlatform.android => 'android',
+      _ => null
+    };
+    if (platform == null) return null;
+    final units = config[platform];
+    if (units is! Map || units['enabled'] != true) return null;
+    if (config['test'] == true) {
+      if (!demo) return null;
+      return slot == 'carousel'
+          ? 'demo-banner-yandex'
+          : 'demo-native-content-yandex';
+    }
+    final rollout = config['rollout'];
+    if (config['test'] != false ||
+        !verified ||
+        rollout is! int ||
+        rollout > 100 ||
+        cohort < 0 ||
+        cohort >= rollout) return null;
+    final id = units[slot];
+    return id is String && RegExp(r'^R-M-\d{1,15}-\d{1,12}$').hasMatch(id)
+        ? id
+        : null;
   }
 
   bool reserve() {

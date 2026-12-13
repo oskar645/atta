@@ -2392,9 +2392,10 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
     final settings = policy?.config;
     final width = (MediaQuery.sizeOf(context).width - 28) / 2;
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final slot = scope?.$1 == 'Все' ? 'home' : 'category';
     final enabled = scope != null &&
         policy != null &&
-        policy.testAllowed &&
+        policy.unit(slot) != null &&
         settings?[scope.$3
                 ? 'search'
                 : scope.$1 == 'Все'
@@ -2413,6 +2414,7 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
       _identity = identity;
     }
     if (!enabled ||
+        !widget.adTabActive ||
         _pending != null ||
         widget.items.length <= _requestedCount ||
         settings?['interval'] is! int ||
@@ -2426,11 +2428,12 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted || ticket.released) return;
       final size = Size(width, width / 0.72);
-      final loaded = await ticket.prepare(policy, size, dark);
+      final loaded = await ticket.prepare(policy, size, dark, slot);
       if (!mounted || ticket.released) return;
       _pending = null;
       if (!loaded ||
-          !policy.testAllowed ||
+          policy.unit(slot) == null ||
+          !widget.adTabActive ||
           !_scrollController.hasClients ||
           ModalRoute.of(context)?.isCurrent == false) {
         ticket.release();

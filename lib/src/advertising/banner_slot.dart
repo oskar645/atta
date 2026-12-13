@@ -70,10 +70,11 @@ class _Slot extends State<BannerSlot> with WidgetsBindingObserver {
         ModalRoute.isCurrentOf(context) != false &&
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     final video = policy.video(ad.id);
-    final demo = policy.demo(ad.id);
+    final unit =
+        policy.source(ad.id) == 'yandex' ? policy.unit('carousel') : null;
     final rotate = active &&
         visible &&
-        !demo &&
+        unit == null &&
         policy.config['rotate'] == true &&
         slides.length > 1;
     final next = (ad.id, rotate, video);
@@ -109,13 +110,14 @@ class _Slot extends State<BannerSlot> with WidgetsBindingObserver {
           final now = info.visibleFraction >= .5;
           if (mounted && visible != now) setState(() => visible = now);
         },
-        child: !demo || !active || !visible
+        child: unit == null || !active || !visible
             ? house
             : LayoutBuilder(builder: (_, constraints) {
                 final w = constraints.maxWidth.floor();
                 final h = (w / feedAdBannerAspectRatio).floor();
-                return YandexDemoBanner(
-                    key: ValueKey((ad.id, w)),
+                return YandexBanner(
+                    unit: unit,
+                    key: ValueKey((ad.id, w, unit)),
                     width: w,
                     height: h,
                     fallback: house,

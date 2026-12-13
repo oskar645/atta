@@ -165,7 +165,7 @@ class _Settings extends State<AdminAdSettings>
                                   title:
                                       Text('Конфигурация №${data!['version']}'),
                                   subtitle: const Text(
-                                      'Настройки РСЯ сохраняются отдельно от статуса SDK. Доставка внешней рекламы в этой сборке заблокирована.')),
+                                      'РСЯ 8.7.0 · Верхний блок работает только с ATTA. Для внешней рекламы нужна разрешённая сборка и проверка ограничений.')),
                               OutlinedButton.icon(
                                   onPressed: stop,
                                   icon: const Icon(Icons.power_settings_new),

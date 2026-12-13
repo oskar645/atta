@@ -16,11 +16,9 @@ import UserNotifications
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     GeneratedPluginRegistrant.register(with: self)
-    #if DEBUG
     if let ads = registrar(forPlugin: "AttaNativeCards") {
       ads.register(NativeCards(ads.messenger()), withId: "atta/native")
     }
-    #endif
     registerPushChannels()
     if let remoteNotification = launchOptions?[.remoteNotification] as? [AnyHashable: Any] {
       initialNotification = normalizeUserInfo(remoteNotification)
