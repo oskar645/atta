@@ -18,7 +18,7 @@ class BannerSlot extends StatefulWidget {
       required this.open,
       required this.fit});
   final AdConfig policy;
-  final FeedAd ad;
+  final FeedAd? ad;
   final bool active;
   final ValueChanged<FeedAd> open;
   final BoxFit fit;
@@ -28,6 +28,8 @@ class BannerSlot extends StatefulWidget {
 
 class _Slot extends State<BannerSlot> with WidgetsBindingObserver {
   String? selected;
+  bool? network;
+  bool noFill = false;
   Timer? timer;
   bool visible = false;
   final detector = UniqueKey();
@@ -40,7 +42,7 @@ class _Slot extends State<BannerSlot> with WidgetsBindingObserver {
   @override
   void didUpdateWidget(BannerSlot old) {
     super.didUpdateWidget(old);
-    if (old.ad.id != widget.ad.id) selected = null;
+    if (old.ad?.id != widget.ad?.id) selected = null;
   }
 
   @override
@@ -60,23 +62,42 @@ class _Slot extends State<BannerSlot> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final policy = widget.policy;
     final slides = policy.slides;
-    final index = slides.indexWhere((s) => s.id == (selected ?? widget.ad.id));
+    final index = slides.indexWhere((s) => s.id == (selected ?? widget.ad?.id));
     final ad = index >= 0
         ? slides[index]
-        : policy.source(widget.ad.id) == 'off' && slides.isNotEmpty
+        : policy.source(widget.ad?.id ?? '') == 'off' && slides.isNotEmpty
             ? slides.first
             : widget.ad;
     final active = widget.active &&
         ModalRoute.isCurrentOf(context) != false &&
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    if (ad == null) {
+      final unit = policy.carouselUnit;
+      if (!active || unit == null) return const SizedBox.shrink();
+      return LayoutBuilder(
+          builder: (_, bounds) => YandexBanner(
+              key: ValueKey((unit, bounds.maxWidth)),
+              unit: unit,
+              width: bounds.maxWidth.floor(),
+              height: (bounds.maxWidth / feedAdBannerAspectRatio).floor(),
+              config: policy,
+              fallback: const SizedBox.shrink(),
+              onImpression: () => policy.networkViews++));
+    }
     final video = policy.video(ad.id);
-    final unit =
-        policy.source(ad.id) == 'yandex' ? policy.unit('carousel') : null;
+    final mixed = policy.carouselUnit;
+    network ??= policy.wantsNetwork;
+    final unit = mixed != null
+        ? (network! && !noFill ? mixed : null)
+        : policy.source(ad.id) == 'yandex'
+            ? policy.unit('carousel')
+            : null;
     final rotate = active &&
         visible &&
         unit == null &&
         policy.config['rotate'] == true &&
-        slides.length > 1;
+        (slides.length > 1 ||
+            (mixed != null && !noFill && policy.config['houseShare'] != 100));
     final next = (ad.id, rotate, video);
     if (mode != next) {
       mode = next;
@@ -84,7 +105,13 @@ class _Slot extends State<BannerSlot> with WidgetsBindingObserver {
       if (rotate) {
         timer = Timer(Duration(seconds: video == null ? 6 : 16), () {
           if (mounted) {
-            setState(() => selected = slides[(index + 1) % slides.length].id);
+            setState(() {
+              if (slides.isNotEmpty) {
+                selected = slides[(index + 1) % slides.length].id;
+              }
+              network = policy.wantsNetwork;
+              if (slides.length > 1 || network == true) mode = null;
+            });
           }
         });
       }
@@ -97,6 +124,7 @@ class _Slot extends State<BannerSlot> with WidgetsBindingObserver {
             key: ValueKey(displayed.id),
             active: active,
             onSeen: () {
+              if (mixed != null) policy.houseViews++;
               policy.events.add(displayed.id, 'shows');
             },
             child: child),
@@ -112,7 +140,7 @@ class _Slot extends State<BannerSlot> with WidgetsBindingObserver {
           final now = info.visibleFraction >= .5;
           if (mounted && visible != now) setState(() => visible = now);
         },
-        child: unit == null || !active || !visible
+        child: unit == null || !active
             ? house
             : LayoutBuilder(builder: (_, constraints) {
                 final w = constraints.maxWidth.floor();
@@ -122,6 +150,25 @@ class _Slot extends State<BannerSlot> with WidgetsBindingObserver {
                     key: ValueKey((ad.id, w, unit)),
                     width: w,
                     height: h,
+                    onImpression: () {
+                      policy.networkViews++;
+                      if (mixed == null ||
+                          policy.config['rotate'] != true ||
+                          policy.wantsNetwork ||
+                          timer?.isActive == true) {
+                        return;
+                      }
+                      timer = Timer(const Duration(seconds: 60), () {
+                        if (mounted && !policy.wantsNetwork) {
+                          setState(() => network = false);
+                        }
+                      });
+                    },
+                    onFailure: () {
+                      if (mixed != null && mounted) {
+                        setState(() => noFill = true);
+                      }
+                    },
                     fallback: house,
                     config: policy);
               }));

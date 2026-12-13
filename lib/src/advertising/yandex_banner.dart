@@ -12,7 +12,10 @@ class YandexBanner extends StatefulWidget {
       required this.width,
       required this.height,
       required this.fallback,
+      this.onImpression,
+      this.onFailure,
       required this.config});
+  final VoidCallback? onImpression, onFailure;
   final String unit;
   final int width, height;
   final Widget fallback;
@@ -25,6 +28,7 @@ class _Banner extends State<YandexBanner> {
   static Future<void>? init;
   BannerAd? banner;
   StreamSubscription<BannerAdLoadState>? subscription;
+  StreamSubscription<BannerAdEvent>? events;
   Timer? timeout;
   bool failed = false;
   @override
@@ -52,6 +56,11 @@ class _Banner extends State<YandexBanner> {
           adSize: BannerAdSize.inline(
               width: widget.width, maxHeight: widget.height));
       banner = ad;
+      events = ad.events.listen((event) {
+        if (mounted && !failed && event is BannerAdImpressionEvent) {
+          widget.onImpression?.call();
+        }
+      });
       subscription = ad.loadStateStream.listen((s) {
         if (s is BannerAdLoadStateError) fail();
         if (s is BannerAdLoadStateLoaded) {
@@ -68,6 +77,7 @@ class _Banner extends State<YandexBanner> {
 
   void release() {
     timeout?.cancel();
+    events?.cancel();
     subscription?.cancel();
     banner?.destroy().catchError((Object _) {});
     banner = null;
@@ -75,6 +85,7 @@ class _Banner extends State<YandexBanner> {
 
   void fail() {
     if (!mounted || failed) return;
+    widget.onFailure?.call();
     release();
     setState(() => failed = true);
   }

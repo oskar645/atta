@@ -140,7 +140,6 @@ export class FeedAdsService {
         OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
       },
       orderBy: [{ activatedAt: 'asc' }, { createdAt: 'asc' }],
-      take: 3,
     });
     items.sort((a,b)=>campaignOf(a).order-campaignOf(b).order);
     const cursor = (afterId ?? '').trim();
@@ -217,21 +216,6 @@ export class FeedAdsService {
     const expiresAt=campaign.end?new Date(campaign.end):new Date(now.getTime()+ad.durationDays*86400000);
     if(campaign.archived||expiresAt<=now||!ad.imageUrl.trim())
       throw new BadRequestException('Проверьте срок, статус и обложку кампании');
-
-    if (!ad.isActive || (ad.expiresAt != null && ad.expiresAt <= now)) {
-      const activeCount = await this.prisma.feedAd.count({
-        where: {
-          id: { not: id },
-          placement: ad.placement,
-          isActive: true,
-          OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
-        },
-      });
-
-      if (activeCount >= 3) {
-        throw new BadRequestException('Feed ads limit reached for placement');
-      }
-    }
 
     const updated = await this.prisma.feedAd.update({
       where: { id },

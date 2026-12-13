@@ -92,7 +92,6 @@ class AdConfig extends ChangeNotifier with WidgetsBindingObserver {
           c['slides'] is! List ||
           c['slides'].length != 3 ||
           next['slides'] is! List ||
-          next['slides'].length > 3 ||
           !(next['slides'] as List)
               .every((e) => e is Map && e['id'] is String)) {
         return;
@@ -127,13 +126,27 @@ class AdConfig extends ChangeNotifier with WidgetsBindingObserver {
       .where((e) =>
           e.isVisibleNow && e.imageUrl.isNotEmpty && source(e.id) != 'off')
       .toList();
+  int houseViews = 0, networkViews = 0;
+  bool get wantsNetwork {
+    final share = config['houseShare'];
+    if (share is! int || share < 0 || share >= 100) return false;
+    return (houseViews + networkViews + 1) * (100 - share) >=
+        networkViews * 100 + 50;
+  }
+
+  String? get carouselUnit =>
+      config['carouselEnabled'] == true ? unit('carousel') : null;
+
   bool get top => config['house'] != false && config['top'] != 'off';
   int _index(String id) =>
       (_value['slides'] as List? ?? const []).indexWhere((s) => s['id'] == id);
   String source(String id) {
     if (config['house'] == false) return 'off';
     final i = _index(id);
-    if (i < 0 || i > 2) return 'house';
+    if (i < 0) return 'house';
+    if (i > 2) {
+      return _value['slides'][i]['url'] is String ? 'video' : 'house';
+    }
     final value = config['slides'][i];
     return value is String ? value : 'house';
   }

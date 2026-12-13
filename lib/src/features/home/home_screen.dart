@@ -2260,11 +2260,12 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
         ? null
         : policy;
     _scheduleNative(policy);
-    final visibleAd = widget.ad != null &&
-        widget.ad!.isVisibleNow &&
-        (policy == null ||
-            policy.source(widget.ad!.id) != 'off' ||
-            policy.slides.isNotEmpty);
+    final visibleAd = contextPolicy?.carouselUnit != null ||
+        widget.ad != null &&
+            widget.ad!.isVisibleNow &&
+            (policy == null ||
+                policy.source(widget.ad!.id) != 'off' ||
+                policy.slides.isNotEmpty);
     final sideAd = widget.desktopCategories == null &&
         visibleAd &&
         WebMarketplaceLayout.isWide(context) &&
@@ -2291,13 +2292,25 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
     );
   }
 
+  FeedAd? get _houseAd {
+    final ad = widget.ad;
+    if (ad != null &&
+        ad.isVisibleNow &&
+        contextPolicy?.source(ad.id) != 'off') {
+      return ad;
+    }
+    return contextPolicy?.slides.firstOrNull;
+  }
+
   Widget _buildFeedAd({
     EdgeInsets inset = const EdgeInsets.fromLTRB(10, 4, 10, 0),
     bool compact = false,
   }) =>
       Padding(
         key: _adKey,
-        padding: inset,
+        padding: contextPolicy?.carouselUnit != null && _houseAd == null
+            ? EdgeInsets.zero
+            : inset,
         child: ConstrainedBox(
           constraints: BoxConstraints(
             maxHeight:
@@ -2307,7 +2320,8 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
               ? BannerSlot(
                   policy: contextPolicy!,
                   active: widget.adTabActive,
-                  ad: widget.ad!,
+                  key: ValueKey((widget.adContext, contextPolicy!.config)),
+                  ad: _houseAd,
                   open: _openAd,
                   fit: compact ? BoxFit.fill : BoxFit.cover)
               : FeedAdBanner(

@@ -8,7 +8,7 @@ import { RedisService } from '../redis/redis.service';
 import { change, publicSettings, settings } from './ad-settings';
 
 type Revision = {version: number; config: unknown; created: Date | null};
-const key = 'advertising:public:v1';
+const key = 'advertising:public:v2';
 
 @Controller()
 export class AdSettingsController {
@@ -26,18 +26,18 @@ export class AdSettingsController {
     if (cached) return JSON.parse(cached);
     const row = await this.latest();
     const config = publicSettings(row.config, process.env.ADS_PRODUCTION === 'true');
-    const slides = config.house && (config.rotate || config.slides.some(s => s !== 'house'))
+    const slides = config.house && (config.carouselEnabled || config.rotate || config.slides.some(s => s !== 'house'))
       ? await this.db.$queryRaw<{id:string; url:string|null}[]>`
         SELECT a.id, a.campaign, a.title, a.image_url, a.target_url, a.is_active, a.created_at, a.expires_at, v.url FROM feed_ads a LEFT JOIN ad_videos v ON v.cover=a.image_url
         WHERE a.is_active AND (a.activated_at IS NULL OR a.activated_at<=now()) AND (a.expires_at IS NULL OR a.expires_at > now())
-        ORDER BY coalesce((a.campaign->>'order')::int,0), a.activated_at, a.created_at LIMIT 3` : [];
+        ORDER BY coalesce((a.campaign->>'order')::int,0), a.activated_at, a.created_at, a.id` : [];
     const result = {version:row.version, config, slides};
     await this.redis.setWithTtl(key, JSON.stringify(result), 10).catch(() => {});
     return result;
   }
 
   @UseGuards(JwtAuthGuard, AdminGuard)
-  @Get('admin/advertising')
+  @Get(['admin/advertising', 'admin/feed-ads/settings'])
   async admin() {
     const row = await this.latest();
     const [feed, top] = await Promise.all([
@@ -53,7 +53,7 @@ export class AdSettingsController {
   }
 
   @UseGuards(JwtAuthGuard, AdminGuard)
-  @Post('admin/advertising')
+  @Post(['admin/advertising', 'admin/feed-ads/settings'])
   async save(@CurrentUser() user: AuthenticatedUser, @Body() input: unknown) {
     const parsed = change.safeParse(input);
     if (!parsed.success) throw new BadRequestException('Некорректные настройки рекламы');

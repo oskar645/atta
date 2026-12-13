@@ -175,14 +175,9 @@ test('feed ad update preserves, changes, and clears target url by id', async () 
 
 test('activation keeps other active ads and preserves day durations as 24h blocks', async () => {
   for (const durationDays of [1, 2, 5, 10, 15, 20, 30]) {
-    let activeCountArgs: Record<string, unknown> | undefined;
     let updateData: Record<string, unknown> | undefined;
     const service = createService({
       findUnique: async () => feedAd({ durationDays }),
-      count: async (args) => {
-        activeCountArgs = args;
-        return 2;
-      },
       update: async (args) => {
         updateData = args['data'] as Record<string, unknown>;
         return feedAd(updateData);
@@ -192,10 +187,6 @@ test('activation keeps other active ads and preserves day durations as 24h block
     const result = await service.activate('feed-ad-1');
     const activatedAt = updateData?.['activatedAt'] as Date;
     const expiresAt = updateData?.['expiresAt'] as Date;
-    const where = activeCountArgs?.['where'] as Record<string, unknown>;
-
-    assert.deepEqual(where['id'], { not: 'feed-ad-1' });
-    assert.equal(where['isActive'], true);
     assert.equal(updateData?.['isActive'], true);
     assert.equal(
       expiresAt.getTime() - activatedAt.getTime(),
@@ -205,15 +196,12 @@ test('activation keeps other active ads and preserves day durations as 24h block
   }
 });
 
-test('activation rejects fourth visible active feed ad for placement', async () => {
+test('activation allows fourth visible active feed ad for placement', async () => {
   const service = createService({
     count: async () => 3,
   });
 
-  await assert.rejects(
-    () => service.activate('feed-ad-1'),
-    /Feed ads limit reached for placement/,
-  );
+  assert.equal((await service.activate('feed-ad-1')).ad.is_active, true);
 });
 
 test('active feed ad query excludes expired ads', async () => {

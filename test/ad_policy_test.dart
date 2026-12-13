@@ -7,6 +7,27 @@ import 'package:atta/src/advertising/house_video.dart';
 import 'package:atta/src/advertising/yandex_banner.dart';
 
 void main() {
+  test('carousel balances confirmed impressions and supports both extremes',
+      () {
+    final config = {'houseShare': 30};
+    final ads = AdConfig.preview({'config': config});
+    addTearDown(ads.dispose);
+    for (var i = 0; i < 10; i++) {
+      final network = ads.wantsNetwork;
+      expect(ads.wantsNetwork, network);
+      if (network) {
+        ads.networkViews++;
+      } else {
+        ads.houseViews++;
+      }
+    }
+    expect(ads.houseViews, 3);
+    expect(ads.networkViews, 7);
+    config['houseShare'] = 100;
+    expect(ads.wantsNetwork, isFalse);
+    config['houseShare'] = 0;
+    expect(ads.wantsNetwork, isTrue);
+  });
   test('platform, test build, server kill and percentage gates', () {
     final settings = <String, dynamic>{
       'minBuild': 3,

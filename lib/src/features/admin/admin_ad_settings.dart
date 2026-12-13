@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../../services/api/api_exception.dart';
 import 'ad_report.dart';
 import 'package:atta/src/services/api/api_client.dart';
 import 'package:atta/src/services/auth/token_storage.dart';
@@ -15,6 +18,52 @@ class _Settings extends State<AdminAdSettings>
   final api = ApiClient(tokenStorage: TokenStorage());
   static const path = '/admin/advertising';
   Map? data;
+  bool draft = false;
+  String endpoint = path;
+  static const draftKey = 'atta.adSettings.draft.v1';
+
+  Future<Map> readSettings() async {
+    try {
+      return await api.get(endpoint, authorized: true) as Map;
+    } on ApiException catch (e) {
+      if (!e.isNotFound || endpoint != path) rethrow;
+      endpoint = '/admin/feed-ads/settings';
+      return await api.get(endpoint, authorized: true) as Map;
+    }
+  }
+
+  Map initialDraft() => {
+        'external': false,
+        'yandex': false,
+        'test': true,
+        'house': true,
+        'video': false,
+        'loop': false,
+        'rotate': false,
+        'top': 'house',
+        'slides': ['house', 'house', 'house'],
+        'home': false,
+        'category': false,
+        'search': false,
+        'interval': 5,
+        'perSession': 10,
+        'perScreen': 1,
+        'requests': 10,
+        'rollout': 0,
+        'minBuild': 1,
+        'excluded': [],
+        'carouselEnabled': false,
+        'houseShare': 50,
+        for (final os in ['ios', 'android'])
+          os: {
+            'enabled': false,
+            'top': '',
+            'carousel': '',
+            'home': '',
+            'category': ''
+          }
+      };
+
   Map get config => data!['config'];
   bool busy = false, review = false;
   String? error;
@@ -33,15 +82,28 @@ class _Settings extends State<AdminAdSettings>
       error = null;
     });
     try {
+      if (save && draft) {
+        final prefs = await SharedPreferences.getInstance();
+        if (!await prefs.setString(draftKey, jsonEncode(config))) {
+          throw StateError('draft');
+        }
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Черновик сохранён на устройстве')));
+        }
+        return;
+      }
       if (save || stop) {
-        final current =
-            stop ? await api.get(path, authorized: true) as Map : data!;
-        final result = await api.post(path, authorized: true, body: {
+        final current = stop ? await readSettings() : data!;
+        final result = await api.post(endpoint, authorized: true, body: {
           'version': current['version'],
           'config': {...current['config'], if (stop) 'external': false},
           'confirmReview': !stop && review
         });
         data = {...current, ...result as Map};
+        if (!stop) {
+          await (await SharedPreferences.getInstance()).remove(draftKey);
+        }
         review = false;
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -49,8 +111,55 @@ class _Settings extends State<AdminAdSettings>
                   stop ? 'Внешняя реклама отключена' : 'Настройки сохранены')));
         }
       } else {
-        data = await api.get(path, authorized: true) as Map;
+        endpoint = path;
+        final saved = await readSettings();
+        data = saved;
+        draft = false;
+        final prefs = await SharedPreferences.getInstance();
+        final pending = prefs.getString(draftKey);
+        if (pending != null &&
+            mounted &&
+            saved['config']['houseShare'] != null) {
+          final restore = await showDialog<bool>(
+              context: context,
+              builder: (c) => AlertDialog(
+                      title: const Text('Открыть местный черновик?'),
+                      content: const Text(
+                          'Проверьте настройки перед сохранением на сервере. Внешняя реклама в черновике выключена.'),
+                      actions: [
+                        TextButton(
+                            onPressed: () => Navigator.pop(c, false),
+                            child: const Text('Серверные настройки')),
+                        TextButton(
+                            onPressed: () => Navigator.pop(c, true),
+                            child: const Text('Черновик'))
+                      ]));
+          if (restore == true) {
+            saved['config'] = {
+              ...jsonDecode(pending) as Map,
+              'external': false,
+              'test': true
+            };
+          }
+        }
         review = false;
+      }
+    } on ApiException catch (e) {
+      if (e.isNotFound && !save && !stop && data == null) {
+        final prefs = await SharedPreferences.getInstance();
+        final pending = prefs.getString(draftKey);
+        draft = true;
+        data = {
+          'config': pending == null ? initialDraft() : jsonDecode(pending)
+        };
+      } else {
+        error = switch (e.statusCode) {
+          404 => 'Серверное управление рекламой пока недоступно.',
+          409 => 'Настройки изменились. Обновите данные.',
+          401 || 403 => 'Проверьте права администратора.',
+          400 => 'Проверьте идентификаторы блоков и значения настроек.',
+          _ => 'Не удалось связаться с сервером. Повторите позже.'
+        };
       }
     } catch (_) {
       error =
@@ -154,7 +263,7 @@ class _Settings extends State<AdminAdSettings>
                 if (data != null)
                   FilledButton(
                       onPressed: busy ? null : () => load(save: true),
-                      child: const Text('Сохранить'))
+                      child: Text(draft ? 'Сохранить черновик' : 'Сохранить'))
               ]),
               if (data != null)
                 Expanded(
@@ -165,20 +274,38 @@ class _Settings extends State<AdminAdSettings>
                             padding: const EdgeInsets.all(8),
                             children: [
                               ListTile(
-                                  title:
-                                      Text('Конфигурация №${data!['version']}'),
+                                  title: Text(draft
+                                      ? 'Сервер пока недоступен. Изменения действуют только в черновике на этом устройстве.'
+                                      : 'Конфигурация №${data!['version']}'),
                                   subtitle: const Text(
                                       'РСЯ 8.7.0 · Верхний блок работает только с ATTA. Для внешней рекламы нужна разрешённая сборка и проверка ограничений.')),
-                              OutlinedButton.icon(
-                                  onPressed: stop,
-                                  icon: const Icon(Icons.power_settings_new),
-                                  style: OutlinedButton.styleFrom(
-                                      foregroundColor:
-                                          Theme.of(context).colorScheme.error),
-                                  label:
-                                      const Text('Отключить внешнюю рекламу')),
+                              if (!draft)
+                                OutlinedButton.icon(
+                                    onPressed: stop,
+                                    icon: const Icon(Icons.power_settings_new),
+                                    style: OutlinedButton.styleFrom(
+                                        foregroundColor: Theme.of(context)
+                                            .colorScheme
+                                            .error),
+                                    label: const Text(
+                                        'Отключить внешнюю рекламу')),
                               section('Рекламные места', [
                                 toggle('house', 'Собственные баннеры'),
+                                if (config['houseShare'] is int) ...[
+                                  toggle('carouselEnabled',
+                                      'Яндекс под категориями'),
+                                  ListTile(
+                                      title: Text(
+                                          "ATTA ${config['houseShare']}% · Яндекс ${100 - config['houseShare']}%"),
+                                      subtitle: Slider(
+                                          value: (config['houseShare'] as int)
+                                              .toDouble(),
+                                          max: 100,
+                                          divisions: 100,
+                                          onChanged: (v) => setState(() =>
+                                              config['houseShare'] =
+                                                  v.round()))),
+                                ],
                                 toggle('rotate', 'Автосмена баннеров'),
                                 toggle('video', 'Автозапуск видео'),
                                 toggle('loop', 'Повтор видео'),
@@ -240,13 +367,15 @@ class _Settings extends State<AdminAdSettings>
                                             config[os][slot.key] = v.trim())
                                 ]
                               ]),
-                              section(
-                                  'Аналитика ATTA · текущие записи за всё время',
-                                  [
-                                    stats('Верхние баннеры', data!['top']),
-                                    stats('Под категориями', data!['feed'])
-                                  ]),
-                              section('Статистика по дням', [AdReport(api)]),
+                              if (!draft)
+                                section(
+                                    'Аналитика ATTA · текущие записи за всё время',
+                                    [
+                                      stats('Верхние баннеры', data!['top']),
+                                      stats('Под категориями', data!['feed'])
+                                    ]),
+                              if (!draft)
+                                section('Статистика по дням', [AdReport(api)]),
                               section('Безопасность рекламы', [
                                 const Text(
                                     'В кабинете РСЯ проверьте запреты на видео, казино, азартные игры, букмекеров, ставки, контент 18+, алкоголь, табак, электронные сигареты, сомнительные финансы, мошенничество и другие запрещённые темы. Для отдельного объявления добавьте домен или приложение в блокировки.'),
@@ -263,25 +392,27 @@ class _Settings extends State<AdminAdSettings>
                                     subtitle: Text(config['reviewedAt'] ??
                                         'Нет подтверждения'))
                               ]),
-                              ListTile(
-                                leading:
-                                    const Icon(Icons.monitor_heart_outlined),
-                                title: const Text('Диагностика'),
-                                subtitle: const Text(
-                                    'Сохранённые настройки и статус отчётов'),
-                                trailing: const Icon(Icons.chevron_right),
-                                onTap: () => Navigator.of(context)
-                                    .push(MaterialPageRoute<void>(
-                                  builder: (_) => _Diagnostics(api),
-                                )),
-                              ),
+                              if (!draft)
+                                ListTile(
+                                  leading:
+                                      const Icon(Icons.monitor_heart_outlined),
+                                  title: const Text('Диагностика'),
+                                  subtitle: const Text(
+                                      'Сохранённые настройки и статус отчётов'),
+                                  trailing: const Icon(Icons.chevron_right),
+                                  onTap: () => Navigator.of(context)
+                                      .push(MaterialPageRoute<void>(
+                                    builder: (_) => _Diagnostics(api, endpoint),
+                                  )),
+                                ),
                             ])))
             ])));
   }
 }
 
 class _Diagnostics extends StatefulWidget {
-  const _Diagnostics(this.api);
+  const _Diagnostics(this.api, this.endpoint);
+  final String endpoint;
   final ApiClient api;
   @override
   State<_Diagnostics> createState() => _DiagnosticsState();
@@ -290,7 +421,7 @@ class _Diagnostics extends StatefulWidget {
 class _DiagnosticsState extends State<_Diagnostics> {
   Future<List<Map>> read() async {
     final settings =
-        await widget.api.get(_Settings.path, authorized: true) as Map;
+        await widget.api.get(widget.endpoint, authorized: true) as Map;
     try {
       final report = await widget.api
           .get('${_Settings.path}/report', authorized: true) as Map;
