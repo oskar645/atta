@@ -11,7 +11,7 @@ const range = (min: number, max: number, initial: number) =>
 
 export const settings = z.object({
   external: flag, yandex: flag, test: z.boolean().default(true),
-  house: z.boolean().default(true), video: flag, loop: flag,
+  house: z.boolean().default(true), video: flag, loop: flag, rotate: flag,
   top: z.enum(['house', 'yandex', 'off']).default('house'),
   slides: z.array(z.enum(['house', 'video', 'yandex', 'off'])).length(3)
     .default(['house', 'house', 'house']),

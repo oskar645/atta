@@ -175,6 +175,7 @@ class _Settings extends State<AdminAdSettings>
                                       const Text('Отключить внешнюю рекламу')),
                               section('Рекламные места', [
                                 toggle('house', 'Собственные баннеры'),
+                                toggle('rotate','Автосмена баннеров'),
                                 toggle('video', 'Автозапуск видео'),
                                 toggle('loop', 'Повтор видео'),
                                 source('Верхний'),

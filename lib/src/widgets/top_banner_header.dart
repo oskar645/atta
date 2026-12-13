@@ -1,3 +1,4 @@
+import '../advertising/banner_slot.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -8,8 +9,9 @@ import '../utils/media_url.dart';
 
 class TopBannerHeaderBackground extends StatefulWidget {
   const TopBannerHeaderBackground(
-      {super.key, required this.banner, required this.service});
+      {super.key, required this.banner, required this.service, this.active});
   final TopBanner? banner;
+  final bool? active;
   final TopBannersService service;
 
   @visibleForTesting
@@ -44,7 +46,7 @@ class _State extends State<TopBannerHeaderBackground> {
 
   void _markVisibleAfterFrame() {
     final banner = widget.banner;
-    if (banner == null || shown) return;
+    if (banner == null || shown || widget.active != null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || shown || widget.banner?.id != banner.id) return;
       shown = true;
@@ -84,6 +86,16 @@ class _State extends State<TopBannerHeaderBackground> {
               image: TopBannerHeaderBackground.debugImageProvider
                       ?.call(imageUrl) ??
                   CachedNetworkImageProvider(imageUrl),
+              frameBuilder: widget.active == null
+                  ? null
+                  : (context, child, frame, sync) => frame == null
+                      ? child
+                      : VisibleImpression(
+                          key: ValueKey(b.id),
+                          active: widget.active! &&
+                              ModalRoute.isCurrentOf(context) != false,
+                          onSeen: () => unawaited(widget.service.impression(b)),
+                          child: child),
               fit: BoxFit.cover,
               alignment: Alignment(0, b.imageAlignmentY),
               errorBuilder: (_, __, ___) => ColoredBox(

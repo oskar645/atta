@@ -19,6 +19,8 @@ typedef FeedAdDebugImageBuilder = Widget Function(
 
 class FeedAdBanner extends StatefulWidget {
   final FeedAd ad;
+  final Widget? video;
+  final Widget Function(Widget)? visibleImage;
   final VoidCallback? onTap;
   final ValueChanged<FeedAd>? onTapAd;
   final ValueChanged<FeedAd>? onDisplayedAdChanged;
@@ -28,6 +30,8 @@ class FeedAdBanner extends StatefulWidget {
   const FeedAdBanner({
     super.key,
     required this.ad,
+    this.video,
+    this.visibleImage,
     this.onTap,
     this.onTapAd,
     this.onDisplayedAdChanged,
@@ -145,6 +149,10 @@ class _FeedAdBannerState extends State<FeedAdBanner> {
                   else
                     CachedNetworkImage(
                       imageUrl: imageUrl,
+                      imageBuilder: widget.visibleImage == null
+                          ? null
+                          : (_, provider) => widget.visibleImage!(
+                              Image(image: provider, fit: widget.imageFit)),
                       fit: widget.imageFit,
                       fadeInDuration: const Duration(milliseconds: 180),
                       fadeOutDuration: const Duration(milliseconds: 120),
@@ -166,18 +174,21 @@ class _FeedAdBannerState extends State<FeedAdBanner> {
                         ),
                       ),
                     ),
-                  if (ad.title.trim().isNotEmpty) DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.bottomCenter,
-                        end: Alignment.topCenter,
-                        colors: [
-                          Colors.black.withValues(alpha: 0.54),
-                          Colors.black.withValues(alpha: 0.12),
-                        ],
+                  if (widget.video != null && ad.id == widget.ad.id)
+                    IgnorePointer(child: widget.video!),
+                  if (ad.title.trim().isNotEmpty)
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.bottomCenter,
+                          end: Alignment.topCenter,
+                          colors: [
+                            Colors.black.withValues(alpha: 0.54),
+                            Colors.black.withValues(alpha: 0.12),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
                   if (widget.showBadge)
                     Positioned(
                       top: 10,
@@ -202,26 +213,27 @@ class _FeedAdBannerState extends State<FeedAdBanner> {
                         ),
                       ),
                     ),
-                  if (ad.title.trim().isNotEmpty) Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        Text(
-                          ad.displayTitle,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 18,
-                            height: 1.08,
-                            fontWeight: FontWeight.w900,
+                  if (ad.title.trim().isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          Text(
+                            ad.displayTitle,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 18,
+                              height: 1.08,
+                              fontWeight: FontWeight.w900,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),

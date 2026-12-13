@@ -26,9 +26,9 @@ export class AdSettingsController {
     if (cached) return JSON.parse(cached);
     const row = await this.latest();
     const config = publicSettings(row.config, process.env.ADS_PRODUCTION === 'true');
-    const slides = config.house && config.slides.some(s => s !== 'house')
+    const slides = config.house && (config.rotate || config.slides.some(s => s !== 'house'))
       ? await this.db.$queryRaw<{id:string; url:string|null}[]>`
-        SELECT a.id, v.url FROM feed_ads a LEFT JOIN ad_videos v ON v.cover=a.image_url
+        SELECT a.id, a.title, a.image_url, a.target_url, a.is_active, a.created_at, a.expires_at, v.url FROM feed_ads a LEFT JOIN ad_videos v ON v.cover=a.image_url
         WHERE a.is_active AND (a.expires_at IS NULL OR a.expires_at > now())
         ORDER BY a.activated_at, a.created_at LIMIT 3` : [];
     const result = {version:row.version, config, slides};

@@ -291,6 +291,7 @@ class _MainShellState extends State<MainShell> {
       case 0:
         return HomeScreen(
           controller: _homeTabController,
+          adTabActive: _i == 0,
           showColdStartVpnBanner: _showColdStartVpnBanner && _i == 0,
           showWebInstallAction: kIsWeb && widget.guestMode,
         );

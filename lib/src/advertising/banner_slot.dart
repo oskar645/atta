@@ -1,0 +1,189 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:visibility_detector/visibility_detector.dart';
+import '../models/feed_ad.dart';
+import '../services/feed_ads_service.dart';
+import '../widgets/feed_ad_banner.dart';
+import 'ad_config.dart';
+import 'house_video.dart';
+import 'yandex_banner.dart';
+
+class BannerSlot extends StatefulWidget {
+  const BannerSlot(
+      {super.key,
+      required this.policy,
+      required this.ad,
+      required this.active,
+      required this.open,
+      required this.fit});
+  final AdConfig policy;
+  final FeedAd ad;
+  final bool active;
+  final ValueChanged<FeedAd> open;
+  final BoxFit fit;
+  @override
+  State<BannerSlot> createState() => _Slot();
+}
+
+class _Slot extends State<BannerSlot> with WidgetsBindingObserver {
+  String? selected;
+  Timer? timer;
+  bool visible = false;
+  final detector = UniqueKey();
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didUpdateWidget(BannerSlot old) {
+    super.didUpdateWidget(old);
+    if (old.ad.id != widget.ad.id) selected = null;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    timer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  Object? mode;
+  @override
+  Widget build(BuildContext context) {
+    final policy = widget.policy;
+    final slides = policy.slides;
+    final index = slides.indexWhere((s) => s.id == (selected ?? widget.ad.id));
+    final ad = index >= 0
+        ? slides[index]
+        : policy.source(widget.ad.id) == 'off' && slides.isNotEmpty
+            ? slides.first
+            : widget.ad;
+    final active = widget.active &&
+        ModalRoute.isCurrentOf(context) != false &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    final video = policy.video(ad.id);
+    final demo = policy.demo(ad.id);
+    final rotate = active &&
+        visible &&
+        !demo &&
+        policy.config['rotate'] == true &&
+        slides.length > 1;
+    final next = (ad.id, rotate, video);
+    if (mode != next) {
+      mode = next;
+      timer?.cancel();
+      if (rotate)
+        timer = Timer(Duration(seconds: video == null ? 6 : 16), () {
+          if (mounted)
+            setState(() => selected = slides[(index + 1) % slides.length].id);
+        });
+    }
+    final house = FeedAdBanner(
+        ad: ad,
+        imageFit: widget.fit,
+        onTapAd: widget.open,
+        visibleImage: (child) => VisibleImpression(
+            key: ValueKey(ad.id),
+            active: active,
+            onSeen: () {
+              unawaited(context
+                  .read<FeedAdsService>()
+                  .recordImpression(ad.id)
+                  .catchError((Object _) {}));
+            },
+            child: child),
+        video: video != null && active
+            ? HouseVideo(video,
+                key: ValueKey((video, policy.loop)), loop: policy.loop)
+            : null);
+    return VisibilityDetector(
+        key: detector,
+        onVisibilityChanged: (info) {
+          final now = info.visibleFraction >= .5;
+          if (mounted && visible != now) setState(() => visible = now);
+        },
+        child: !demo || !active || !visible
+            ? house
+            : LayoutBuilder(builder: (_, constraints) {
+                final w = constraints.maxWidth.floor();
+                final h = (w / feedAdBannerAspectRatio).floor();
+                return YandexDemoBanner(
+                    key: ValueKey((ad.id, w)),
+                    width: w,
+                    height: h,
+                    fallback: house,
+                    config: policy);
+              }));
+  }
+}
+
+class VisibleImpression extends StatefulWidget {
+  const VisibleImpression(
+      {super.key,
+      required this.active,
+      required this.onSeen,
+      required this.child});
+  final bool active;
+  final VoidCallback onSeen;
+  final Widget child;
+  @override
+  State<VisibleImpression> createState() => _Impression();
+}
+
+class _Impression extends State<VisibleImpression> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) => update();
+
+  final detector = UniqueKey();
+  Timer? timer;
+  bool visible = false;
+  void update() {
+    if (!visible ||
+        !widget.active ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      timer?.cancel();
+      timer = null;
+    } else {
+      timer ??= Timer(const Duration(seconds: 1), () {
+        if (mounted && visible && widget.active) widget.onSeen();
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(VisibleImpression old) {
+    super.didUpdateWidget(old);
+    update();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => VisibilityDetector(
+      key: detector,
+      onVisibilityChanged: (info) {
+        if (!mounted) return;
+        visible = info.visibleFraction >= .5;
+        update();
+      },
+      child: widget.child);
+}

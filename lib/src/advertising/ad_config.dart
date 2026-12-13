@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import '../services/api/api_client.dart';
+import '../models/feed_ad.dart';
 import '../services/auth/token_storage.dart';
 
 class AdConfig extends ChangeNotifier with WidgetsBindingObserver {
@@ -84,6 +85,12 @@ class AdConfig extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Map get config => _value['config'] ?? const {};
+  List<FeedAd> get slides => (_value['slides'] as List? ?? const [])
+      .whereType<Map>()
+      .map((e) => FeedAd.fromMap(Map<String, dynamic>.from(e)))
+      .where((e) =>
+          e.isVisibleNow && e.imageUrl.isNotEmpty && source(e.id) != 'off')
+      .toList();
   bool get top => config['house'] != false && config['top'] != 'off';
   int _index(String id) =>
       (_value['slides'] as List? ?? const []).indexWhere((s) => s['id'] == id);
