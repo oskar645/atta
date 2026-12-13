@@ -180,7 +180,8 @@ export class FeedAdsService {
   }
 
   async update(id: string, body: FeedAdInput) {
-    await this.ensureExists(id);
+    const current = await this.ensureExists(id);
+    const nextImage = typeof body.image_url === 'string' ? body.image_url.trim() : current.imageUrl;
     const item = await this.prisma.feedAd.update({
       where: { id },
       data: {
@@ -189,10 +190,7 @@ export class FeedAdsService {
           body['title'] == null
             ? undefined
             : (body['title'] ?? '').toString().trim(),
-        imageUrl:
-          body['image_url'] == null
-            ? undefined
-            : (body['image_url'] ?? '').toString().trim(),
+        ...(nextImage && nextImage !== current.imageUrl ? {imageUrl: nextImage, imageKey: null} : {}),
         targetUrl:
           body['target_url'] == null
             ? undefined
@@ -267,9 +265,17 @@ export class FeedAdsService {
     };
   }
 
-  async remove(id: string) {
-    await this.ensureExists(id);
+  private async releaseImage(id: string) {
+    const current = await this.ensureExists(id);
+    // Duplicated campaigns may still refer to the original media.
+    if (!current.imageUrl || await this.prisma.feedAd.count({
+      where: {id: {not: id}, imageUrl: current.imageUrl},
+    })) return;
     await this.storageService.deleteFeedAdImage(id);
+  }
+
+  async remove(id: string) {
+    await this.releaseImage(id);
     await this.prisma.feedAd.delete({
       where: { id },
     });
@@ -400,7 +406,7 @@ export class FeedAdsService {
       originalName: file.originalname,
     });
 
-    await this.storageService.deleteFeedAdImage(feedAdId);
+    await this.releaseImage(feedAdId);
 
     const item = await this.prisma.feedAd.update({
       where: {

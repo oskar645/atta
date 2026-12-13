@@ -284,3 +284,32 @@ test('feed ad counter debounce skips duplicate source increments without blockin
   assert.equal(duplicate.tracked, true);
   assert.equal(updateCalls, 1);
 });
+
+test('campaign input rejects expired schedules, invalid media and archive activation', async () => {
+  const service=createService();
+  for(const body of [
+    {duration_days:0},{image_url:'javascript:alert(1)'},{placement:'messages'},
+    {campaign:{start:'2026-03-01T00:00:00Z',end:'2026-02-01T00:00:00Z'}},
+    {campaign:{erid:'not an identifier'}},
+  ]) await assert.rejects(service.create(authUser,body));
+  const archived=createService({findUnique:async()=>feedAd({campaign:{archived:true}})});
+  await assert.rejects(archived.activate('feed-ad-1'));
+  const expired=createService({findUnique:async()=>feedAd({
+    campaign:{start:'2020-01-01T00:00:00Z',end:'2020-02-01T00:00:00Z'},
+  })});
+  await assert.rejects(expired.activate('feed-ad-1'));
+});
+
+test('schedule uses exact boundaries, retains advertiser info and sorts eligible slides',async()=>{
+  const campaign={start:'2099-01-01T00:00:00.000Z',end:'2099-01-02T00:00:00.000Z',
+    advertiser:'Example',order:2};
+  const service=createService({
+    findUnique:async()=>feedAd({campaign}),
+    findMany:async()=>[feedAd({campaign}),feedAd({id:'first'})],
+  });
+  const result=await service.activate('feed-ad-1');
+  assert.equal(result.ad.activated_at,campaign.start);
+  assert.equal(result.ad.expires_at,campaign.end);
+  assert.equal((await service.getActive()).ad?.id,'first');
+  assert.equal((await service.getActive('home','first')).ad?.campaign.advertiser,'Example');
+});
