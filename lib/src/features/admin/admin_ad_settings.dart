@@ -263,11 +263,97 @@ class _Settings extends State<AdminAdSettings>
                                     subtitle: Text(config['reviewedAt'] ??
                                         'Нет подтверждения'))
                               ]),
-                              section('Диагностика', [
-                                Text(
-                                    'OAuth: ${data!['tokenConfigured'] ? 'задан, требуется проверка' : 'не настроен'}\nProduction на сервере: ${data!['production'] ? 'разрешён' : 'запрещён'}\nИзменено: ${data!['created'] ?? 'нет изменений'}')
-                              ]),
+                              ListTile(
+                                leading:
+                                    const Icon(Icons.monitor_heart_outlined),
+                                title: const Text('Диагностика'),
+                                subtitle: const Text(
+                                    'Сохранённые настройки и статус отчётов'),
+                                trailing: const Icon(Icons.chevron_right),
+                                onTap: () => Navigator.of(context)
+                                    .push(MaterialPageRoute<void>(
+                                  builder: (_) => _Diagnostics(api),
+                                )),
+                              ),
                             ])))
             ])));
   }
+}
+
+class _Diagnostics extends StatefulWidget {
+  const _Diagnostics(this.api);
+  final ApiClient api;
+  @override
+  State<_Diagnostics> createState() => _DiagnosticsState();
+}
+
+class _DiagnosticsState extends State<_Diagnostics> {
+  Future<List<Map>> read() async {
+    final settings =
+        await widget.api.get(_Settings.path, authorized: true) as Map;
+    try {
+      final report = await widget.api
+          .get('${_Settings.path}/report', authorized: true) as Map;
+      return [settings, report];
+    } catch (_) {
+      return [
+        settings,
+        {'status': 'Отчёт ATTA недоступен'}
+      ];
+    }
+  }
+
+  late Future<List<Map>> result = read();
+  @override
+  Widget build(BuildContext context) => Scaffold(
+      appBar: AppBar(title: const Text('Диагностика рекламы'), actions: [
+        IconButton(
+            tooltip: 'Обновить',
+            icon: const Icon(Icons.refresh),
+            onPressed: () => setState(() => result = read()))
+      ]),
+      body: FutureBuilder<List<Map>>(
+          future: result,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return const Center(
+                  child: Text('Не удалось получить конфигурацию'));
+            }
+            if (snapshot.connectionState != ConnectionState.done) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            final data = snapshot.requireData.first,
+                report = snapshot.requireData.last;
+            final c = data['config'] as Map;
+            Widget row(String title, String value) =>
+                ListTile(title: Text(title), subtitle: Text(value));
+            return ListView(children: [
+              row('Конфигурация №${data['version']}',
+                  data['created'] ?? 'Исходные значения'),
+              row(
+                  'Внешняя реклама',
+                  c['external'] == true && c['yandex'] == true
+                      ? 'Разрешена настройками'
+                      : 'Выключена'),
+              row('Режим', c['test'] == true ? 'Тестовый' : 'Обычный'),
+              row('Production на сервере',
+                  data['production'] == true ? 'Разрешён' : 'Запрещён'),
+              row('Yandex Mobile Ads · Flutter 8.7.0', 'Версии в этой сборке'),
+              for (final os in ['ios', 'android'])
+                row(
+                    os == 'ios' ? 'iOS 8.7.1' : 'Android 8.7.0',
+                    c[os]['enabled'] == true
+                        ? 'Платформа разрешена'
+                        : 'Платформа отключена'),
+              row(
+                  'OAuth',
+                  data['tokenConfigured'] == true
+                      ? 'Задан, требуется проверка'
+                      : 'Не настроен'),
+              row('Последний ответ синхронизации',
+                  report['status'] ?? 'Нет данных'),
+              row('Последнее обновление данных РСЯ',
+                  report['last'] ?? 'Нет данных'),
+            ]);
+          }));
 }
