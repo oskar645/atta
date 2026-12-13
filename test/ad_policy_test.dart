@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 import 'package:atta/src/advertising/ad_config.dart';
 import 'package:atta/src/advertising/banner_slot.dart';
+import 'package:atta/src/advertising/house_video.dart';
+import 'package:atta/src/advertising/yandex_banner.dart';
 
 void main() {
   test('platform, test build, server kill and percentage gates', () {
@@ -100,5 +102,49 @@ void main() {
     expect(seen, 1);
     await tester.pump(const Duration(seconds: 4));
     expect(seen, 1);
+  });
+
+  testWidgets('exhausted network budget shows house fallback without SDK',
+      (tester) async {
+    final config = AdConfig.preview({
+      'config': {'requests': 1}
+    });
+    addTearDown(config.dispose);
+    expect(config.reserve(), isTrue);
+    await tester.pumpWidget(MaterialApp(
+        home: YandexBanner(
+            unit: 'demo-banner-yandex',
+            width: 300,
+            height: 100,
+            fallback: const Text('ATTA'),
+            config: config)));
+    expect(find.text('ATTA'), findsOneWidget);
+    config.events.add('test', 'shows');
+    expect(config.events.queue, isEmpty);
+  });
+
+  testWidgets('quick scroll, app pause and disposal cancel pending house video',
+      (tester) async {
+    final detector = VisibilityDetectorController.instance;
+    final interval = detector.updateInterval;
+    detector.updateInterval = Duration.zero;
+    addTearDown(() => detector.updateInterval = interval);
+    final events = <String>[];
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final view = MaterialApp(
+        home: HouseVideo('https://example.invalid/a.mp4',
+            loop: false, event: events.add));
+    await tester.pumpWidget(view);
+    await tester.pump();
+    detector.notifyNow();
+    await tester.pump(const Duration(milliseconds: 300));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump(const Duration(seconds: 2));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 6));
+    expect(events, isEmpty);
+    expect(tester.takeException(), isNull);
   });
 }
