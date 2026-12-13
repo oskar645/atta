@@ -1,0 +1,93 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:yandex_mobileads/mobile_ads.dart';
+import 'ad_config.dart';
+
+class YandexDemoBanner extends StatefulWidget {
+  const YandexDemoBanner(
+      {super.key,
+      required this.width,
+      required this.height,
+      required this.fallback,
+      required this.config});
+  final int width, height;
+  final Widget fallback;
+  final AdConfig config;
+  @override
+  State<YandexDemoBanner> createState() => _Banner();
+}
+
+class _Banner extends State<YandexDemoBanner> {
+  static Future<void>? init;
+  BannerAd? banner;
+  StreamSubscription<BannerAdLoadState>? subscription;
+  Timer? timeout;
+  bool failed = false;
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  static Future<void> initialize() async {
+    await YandexAds.setLocationTracking(false);
+    await YandexAds.setUserConsent(false);
+    await YandexAds.initialize();
+  }
+
+  Future<void> load() async {
+    if (!widget.config.reserve()) {
+      failed = true;
+      return;
+    }
+    timeout = Timer(const Duration(seconds: 8), fail);
+    try {
+      await (init ??= initialize());
+      if (!mounted || failed) return;
+      final ad = BannerAd(
+          adSize: BannerAdSize.inline(
+              width: widget.width, maxHeight: widget.height));
+      banner = ad;
+      subscription = ad.loadStateStream.listen((s) {
+        if (s is BannerAdLoadStateError) fail();
+        if (s is BannerAdLoadStateLoaded) {
+          timeout?.cancel();
+          if (s.height > widget.height || s.width > widget.width) fail();
+        }
+      });
+      await ad.load(const AdRequest(adUnitId: 'demo-banner-yandex'));
+      if (mounted && !failed) setState(() {});
+    } catch (_) {
+      fail();
+    }
+  }
+
+  void release() {
+    timeout?.cancel();
+    subscription?.cancel();
+    banner?.destroy().catchError((Object _) {});
+    banner = null;
+  }
+
+  void fail() {
+    if (!mounted || failed) return;
+    release();
+    setState(() => failed = true);
+  }
+
+  @override
+  void dispose() {
+    release();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => failed
+      ? widget.fallback
+      : SizedBox(
+          width: widget.width.toDouble(),
+          height: widget.height.toDouble(),
+          child: banner == null
+              ? const Center(child: CircularProgressIndicator.adaptive())
+              : Center(child: AdWidget(bannerAd: banner!)));
+}

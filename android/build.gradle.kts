@@ -4,6 +4,10 @@ import org.gradle.api.tasks.compile.JavaCompile
 
 allprojects {
     repositories {
+        maven {
+            url = uri("https://ads.maven.yandex.net/")
+            content { includeGroup("com.yandex.android") }
+        }
         google()
         mavenCentral()
     }
