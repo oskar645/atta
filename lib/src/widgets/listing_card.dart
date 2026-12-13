@@ -105,7 +105,11 @@ class ListingCard extends StatelessWidget {
                                   listingLoadingPlaceholder: true,
                                 )
                               : MediaPreviewBox(
-                                  imageUrl: photo,
+                                  imageUrl:
+                                      listing.feedPreviewUrl?.isNotEmpty == true
+                                          ? listing.feedPreviewUrl!
+                                          : photo,
+                                  fallbackUrl: photo,
                                   categoryHint: 'listings',
                                   borderRadius: 0,
                                   backgroundColor: mediaPlaceholderColor,

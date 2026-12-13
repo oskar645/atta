@@ -567,6 +567,8 @@ model BlockedIdentity {
 }
 
 model ListingPhoto {
+  feedPreviewUrl String? @map("feed_preview_url")
+  feedPreviewKey String? @map("feed_preview_key")
   id            String   @id @default(uuid()) @db.Uuid
   listingId     String   @map("listing_id") @db.Uuid
   storageBucket String   @default("listing-photos") @map("storage_bucket")

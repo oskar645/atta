@@ -505,6 +505,7 @@ export const serializeListing = (
   clothes_size: listing.clothesSize ?? null,
   oem_part_number: listing.oemPartNumber ?? null,
   video: listing.video == null ? null : normalizeJsonRecord(listing.video),
+  feed_preview_url: (listing.photos?.[0] as {feedPreviewUrl?: string} | undefined)?.feedPreviewUrl ?? null,
   photo_urls:
     listing.photos?.map((photo) =>
       normalizeStoredMediaUrl(photo.publicUrl, {

@@ -1,3 +1,4 @@
+import { createFeedThumbnail } from './feed-thumbnail';
 import { Optional } from '@nestjs/common';
 import { SavedSearchAlertsService } from '../saved-searches/saved-search-alerts.service';
 import {
@@ -2318,6 +2319,9 @@ export class ListingsService {
       return created;
     });
 
+    void createFeedThumbnail(this.prisma, this.storageService, photo.id,
+      listingId, authUser.userId, file.buffer);
+
     const updated = await this.prisma.listing.findUniqueOrThrow({
       where: { id: listingId },
       include: listingInclude,
@@ -2380,6 +2384,10 @@ export class ListingsService {
     }
 
     await this.storageService.deleteStoredFile('listings', photo.storageKey);
+    const previewKey = (photo as {feedPreviewKey?: string}).feedPreviewKey;
+    if (previewKey && previewKey !== photo.storageKey) {
+      await this.storageService.deleteStoredFile('listings', previewKey).catch(() => {});
+    }
     await this.runListingTransaction(async (tx) => {
       await this.createOwnerApprovedSnapshotIfNeeded(tx, listing);
       await tx.listingPhoto.delete({

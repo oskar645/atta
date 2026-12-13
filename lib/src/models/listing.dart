@@ -199,6 +199,7 @@ class Listing {
   final double? longitude;
 
   final Map<String, dynamic> delivery; // jsonb
+  final String? feedPreviewUrl;
   final List<String> photoUrls; // text[]
   final List<ListingPhotoItem> photoItems;
   final ListingVideo? video;
@@ -250,6 +251,7 @@ class Listing {
     this.latitude,
     this.longitude,
     required this.delivery,
+    this.feedPreviewUrl,
     required this.photoUrls,
     required this.photoItems,
     this.video,
@@ -571,6 +573,8 @@ class Listing {
       latitude: _parseOptionalDouble(row['latitude']),
       longitude: _parseOptionalDouble(row['longitude']),
       delivery: delivery,
+      feedPreviewUrl:
+          row['feed_preview_url'] is String ? row['feed_preview_url'] : null,
       photoUrls: photos,
       photoItems: photoItems.isNotEmpty
           ? photoItems
@@ -656,6 +660,7 @@ class Listing {
       'longitude': longitude,
 
       'delivery': delivery,
+      if (feedPreviewUrl != null) 'feed_preview_url': feedPreviewUrl,
       'photo_urls': photoUrls,
       'photo_items': photoItems
           .map(

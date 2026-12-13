@@ -10,6 +10,7 @@ class MediaPreviewBox extends StatelessWidget {
   const MediaPreviewBox({
     super.key,
     required this.imageUrl,
+    this.fallbackUrl,
     this.categoryHint,
     this.borderRadius = 12,
     this.aspectRatio,
@@ -27,6 +28,21 @@ class MediaPreviewBox extends StatelessWidget {
   });
 
   final String imageUrl;
+  final String? fallbackUrl;
+
+  Widget _failedPreview(BuildContext context) {
+    final original = fallbackUrl;
+    if (original == null || original == imageUrl) {
+      return _fallback(context, errorLabel, errorIcon);
+    }
+    return MediaPreviewBox(
+        imageUrl: original,
+        categoryHint: categoryHint,
+        borderRadius: borderRadius,
+        backgroundColor: backgroundColor,
+        listingLoadingPlaceholder: listingLoadingPlaceholder);
+  }
+
   final String? categoryHint;
   final double borderRadius;
   final double? aspectRatio;
@@ -137,7 +153,7 @@ class MediaPreviewBox extends StatelessWidget {
                               'Media render failed category=${resolution.category} provider=${resolution.provider} original=${resolution.originalUrl} resolved=${resolution.resolvedUrl}',
                             );
                           }
-                          return _fallback(context, errorLabel, errorIcon);
+                          return _failedPreview(context);
                         },
                       )
                     : CachedNetworkImage(
@@ -169,7 +185,7 @@ class MediaPreviewBox extends StatelessWidget {
                               'Media render failed category=${resolution.category} provider=${resolution.provider} original=${resolution.originalUrl} resolved=${resolution.resolvedUrl}',
                             );
                           }
-                          return _fallback(context, errorLabel, errorIcon);
+                          return _failedPreview(context);
                         },
                       ),
           ),
