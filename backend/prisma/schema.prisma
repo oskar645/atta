@@ -1264,3 +1264,12 @@ model AppDownloadDailyStat {
   @@unique([platform, reportDate])
   @@map("app_download_daily_stats")
 }
+
+model AdRevision {
+  version Int      @id
+  actor   String   @db.Uuid
+  config  Json
+  created DateTime @default(now()) @db.Timestamptz(3)
+
+  @@map("ad_revisions")
+}

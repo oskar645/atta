@@ -1,0 +1,6 @@
+CREATE TABLE ad_revisions (
+  version INTEGER PRIMARY KEY CHECK (version > 0),
+  actor UUID NOT NULL,
+  config JSONB NOT NULL,
+  created TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

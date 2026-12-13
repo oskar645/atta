@@ -1,3 +1,4 @@
+import { AdSettingsController } from './ad-settings.controller';
 import { Module } from '@nestjs/common';
 
 import { FeedAdsController } from './feed-ads.controller';
@@ -9,7 +10,7 @@ import { UserBlocksModule } from '../user-blocks/user-blocks.module';
 
 @Module({
   imports: [PrismaModule, AuthModule, StorageModule, UserBlocksModule],
-  controllers: [FeedAdsController],
+  controllers: [FeedAdsController, AdSettingsController],
   providers: [FeedAdsService],
   exports: [FeedAdsService],
 })
