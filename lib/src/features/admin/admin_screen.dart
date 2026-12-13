@@ -1233,7 +1233,7 @@ class _DashboardTabState extends State<_DashboardTab>
                   padding: const EdgeInsets.all(14),
                   child: Row(
                     children: [
-                      Icon(icon),
+                      _dashboardIcon(context, icon),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Column(
@@ -1305,7 +1305,7 @@ class _DashboardTabState extends State<_DashboardTab>
                 card(
                   'Пользователей',
                   '${read('users')}',
-                  Icons.people,
+                  Icons.people_outline,
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => const AdminUsersScreen()),
                   ),
@@ -1313,7 +1313,7 @@ class _DashboardTabState extends State<_DashboardTab>
                 card(
                   'Сейчас онлайн',
                   '${read('onlineUsers')}',
-                  Icons.circle,
+                  Icons.sensors_outlined,
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => const AdminOnlineUsersScreen(),
@@ -1323,7 +1323,7 @@ class _DashboardTabState extends State<_DashboardTab>
                 card(
                   'Сегодня заходили',
                   '${read('todayVisits')}',
-                  Icons.groups,
+                  Icons.groups_outlined,
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => const AdminTodayVisitsScreen(),
@@ -1333,7 +1333,7 @@ class _DashboardTabState extends State<_DashboardTab>
                 card(
                   'Объявлений всего',
                   '${read('listings')}',
-                  Icons.list_alt,
+                  Icons.view_list_outlined,
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => const AdminListingsScreen(),
@@ -1341,11 +1341,11 @@ class _DashboardTabState extends State<_DashboardTab>
                   ),
                 ),
                 card('Активных объявлений', '${read('activeListings')}',
-                    Icons.campaign),
+                    Icons.campaign_outlined),
                 card(
                   'Продано',
                   '${read('sold')}',
-                  Icons.sell,
+                  Icons.local_offer_outlined,
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) =>
@@ -1408,19 +1408,20 @@ class _DashboardTabState extends State<_DashboardTab>
                   ),
                 ),
                 card('На модерации', '${read('pendingModeration')}',
-                    Icons.shield),
+                    Icons.shield_outlined),
                 card('Тикетов поддержки', '${read('supportTickets')}',
-                    Icons.support_agent),
+                    Icons.headset_mic_outlined),
                 card(
                   'Одинаковые сообщения',
                   '›',
-                  Icons.repeat,
+                  Icons.repeat_rounded,
                   subtitle: 'за последние 24 часа',
                   onTap: () => Navigator.of(context).push(MaterialPageRoute(
                     builder: (_) => const AdminRepeatedMessagesScreen(),
                   )),
                 ),
-                card('Жалоб (open)', '${read('reportsOpen')}', Icons.report),
+                card('Жалоб (open)', '${read('reportsOpen')}',
+                    Icons.report_outlined),
                 card('Рекламы active', '${read('activeAds')}',
                     Icons.ad_units_outlined),
                 card(
@@ -1437,7 +1438,7 @@ class _DashboardTabState extends State<_DashboardTab>
                 card(
                   'Поиски без результата',
                   '${read('zeroResultSearches')}',
-                  Icons.search_off,
+                  Icons.search_off_outlined,
                   subtitle: 'за этот месяц',
                   onTap: () => Navigator.of(context).push(MaterialPageRoute(
                     builder: (_) => const AdminZeroResultSearchesScreen(),
@@ -1446,7 +1447,7 @@ class _DashboardTabState extends State<_DashboardTab>
                 card(
                   'Все поиски',
                   '${read('allSearches')}',
-                  Icons.search,
+                  Icons.manage_search_outlined,
                   subtitle: 'за этот месяц',
                   onTap: () => Navigator.of(context).push(MaterialPageRoute(
                     builder: (_) =>
@@ -1549,7 +1550,7 @@ class _DashboardTabState extends State<_DashboardTab>
                 padding: const EdgeInsets.all(14),
                 child: Row(
                   children: [
-                    Icon(icon),
+                    _dashboardIcon(context, icon),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
@@ -1611,14 +1612,14 @@ class _DashboardTabState extends State<_DashboardTab>
         return ListView(
           padding: const EdgeInsets.all(12),
           children: [
-            card('Пользователей', '$users', Icons.people),
-            card('Сейчас онлайн', '$online', Icons.circle),
-            card('Объявлений всего', '$listings', Icons.list_alt),
-            card('Активных объявлений', '$active', Icons.campaign),
+            card('Пользователей', '$users', Icons.people_outline),
+            card('Сейчас онлайн', '$online', Icons.sensors_outlined),
+            card('Объявлений всего', '$listings', Icons.view_list_outlined),
+            card('Активных объявлений', '$active', Icons.campaign_outlined),
             card(
               'Продано',
               '$sold',
-              Icons.sell,
+              Icons.local_offer_outlined,
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute(
                   builder: (_) =>
@@ -1645,9 +1646,9 @@ class _DashboardTabState extends State<_DashboardTab>
                 ),
               ),
             ),
-            card('На модерации', '$pending', Icons.shield),
-            card('Тикетов поддержки', '$tickets', Icons.support_agent),
-            card('Жалоб (open)', '$reports', Icons.report),
+            card('На модерации', '$pending', Icons.shield_outlined),
+            card('Тикетов поддержки', '$tickets', Icons.headset_mic_outlined),
+            card('Жалоб (open)', '$reports', Icons.report_outlined),
             const SizedBox(height: 8),
             chartCard(
               title: 'Новые тикеты поддержки за 14 дней',
@@ -3787,4 +3788,27 @@ class _AdminNotificationsTabState extends State<AdminNotificationsTab> {
       ],
     );
   }
+}
+
+Widget _dashboardIcon(BuildContext context, IconData icon) {
+  final accent = switch (icon) {
+    Icons.sensors_outlined || Icons.campaign_outlined => Colors.teal,
+    Icons.report_outlined || Icons.person_off_outlined => Colors.red,
+    Icons.shield_outlined || Icons.search_off_outlined => Colors.orange,
+    Icons.local_offer_outlined ||
+    Icons.sell_outlined ||
+    Icons.payments_outlined =>
+      Colors.green,
+    Icons.stars_outlined ||
+    Icons.rocket_launch_outlined ||
+    Icons.ad_units_outlined =>
+      Colors.deepPurple,
+    Icons.headset_mic_outlined || Icons.groups_outlined => Colors.cyan,
+    _ => Colors.blue,
+  };
+  return Icon(icon,
+      size: 24,
+      color: Theme.of(context).brightness == Brightness.dark
+          ? accent.shade200
+          : accent.shade800);
 }
