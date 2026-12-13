@@ -1,3 +1,4 @@
+import 'advertising/ad_config.dart';
 import 'dart:async';
 import 'package:atta/src/services/usage_analytics_service.dart';
 
@@ -170,6 +171,7 @@ class AttaApp extends StatelessWidget {
         Provider<ListingsService>(create: (_) => ListingsService()),
         Provider<FollowService>(create: (_) => FollowService()),
         Provider<FavoritesService>(create: (_) => FavoritesService()),
+        ChangeNotifierProvider<AdConfig>(create: (_) => AdConfig()),
         Provider<FeedAdsService>(create: (_) => FeedAdsService()),
         Provider<TopBannersService>(
           lazy: false,

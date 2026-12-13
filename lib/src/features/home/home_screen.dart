@@ -1,3 +1,6 @@
+import '../../advertising/ad_config.dart';
+import '../../advertising/native_ad_card.dart';
+import '../../advertising/feed_composer.dart';
 import 'dart:async';
 
 import 'package:atta/src/constants/app_install_url.dart';
@@ -1097,6 +1100,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
                                   desktopHeading: _category == kCategories.first
                                       ? 'Объявления'
                                       : _category,
+                                  adContext: (_category, _subcategory, _search.isNotEmpty, _bumpRotation),
                                   items: _feedItems,
                                   ad: adSnap.data,
                                   showcaseItems: _showcaseItems,
@@ -1819,6 +1823,7 @@ class _CategoryFeedScreenState extends State<CategoryFeedScreen> {
                       builder: (context, adSnap) {
                         return _HomeFeedView(
                           key: _feedKey,
+                          adContext: (widget.category, _subcategory, _search.isNotEmpty, _bumpRotation),
                           items: _items,
                           ad: adSnap.data,
                           showcaseItems: const <ShowcaseItem>[],
@@ -1849,6 +1854,7 @@ class _CategoryFeedScreenState extends State<CategoryFeedScreen> {
 }
 
 class _HomeFeedView extends StatefulWidget {
+  final (String,String,bool,int)? adContext;
   final List<Listing> items;
   final Widget? desktopCategories;
   final String? desktopHeading;
@@ -1872,6 +1878,7 @@ class _HomeFeedView extends StatefulWidget {
     required this.items,
     this.desktopCategories,
     this.desktopHeading,
+    this.adContext,
     required this.ad,
     required this.showcaseItems,
     required this.vipItems,
@@ -1930,6 +1937,7 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
 
   @override
   void dispose() {
+    _resetNative();
     _scrollController.removeListener(_scheduleVisibilityCheck);
     _scrollController.dispose();
     super.dispose();
@@ -2209,6 +2217,8 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
 
   @override
   Widget build(BuildContext context) {
+    final policy=context.watch<AdConfig?>();
+    _scheduleNative(policy);
     final visibleAd = widget.ad != null && widget.ad!.isVisibleNow;
     final sideAd = widget.desktopCategories == null &&
         visibleAd &&
@@ -2319,6 +2329,63 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
     );
   }
 
+  final _native=<int,NativeTicket>{};
+  NativeTicket? _pending;
+  Object? _identity;
+  int _requestedCount=0;
+  void _resetNative(){
+    _pending?.release();
+    _pending=null;
+    for(final ticket in _native.values){ticket.release();}
+    _native.clear();
+    _requestedCount=0;
+  }
+
+  void _scheduleNative(AdConfig? policy){
+    final scope=widget.adContext;
+    final settings=policy?.config;
+    final width=(MediaQuery.sizeOf(context).width-28)/2;
+    final dark=Theme.of(context).brightness==Brightness.dark;
+    final enabled=scope!=null&&policy!=null&&policy.testAllowed&&
+        settings?[scope.$3?'search':scope.$1=='Все'?'home':'category']==true&&
+        settings?['excluded'] is List&&!settings?['excluded'].contains(scope.$1)&&
+        !settings?['excluded'].contains(scope.$2)&&width>=150&&width<300&&
+        MediaQuery.textScalerOf(context).scale(14)<=14;
+    final identity=(scope,settings,dark,width,enabled);
+    if(_identity!=identity){
+      _resetNative();
+      _identity=identity;
+    }
+    if(!enabled||_pending!=null||widget.items.length<=_requestedCount||
+        settings?['interval'] is! int||settings?['perSession'] is! int||
+        policy.used>=settings?['perSession']||widget.items.length<settings?['interval'])return;
+    final previousCount=_requestedCount;
+    _requestedCount=widget.items.length;
+    final ticket=NativeTicket();
+    _pending=ticket;
+    WidgetsBinding.instance.addPostFrameCallback((_)async{
+      if(!mounted||ticket.released)return;
+      final size=Size(width,width/0.72);
+      final loaded=await ticket.prepare(policy,size,dark);
+      if(!mounted||ticket.released)return;
+      _pending=null;
+      if(!loaded||!policy.testAllowed||!_scrollController.hasClients||ModalRoute.of(context)?.isCurrent==false){
+        ticket.release();return;
+      }
+      final scroll=_scrollController.position;
+      // Even if all content above the grid disappeared, this row would
+      // still be below the visible viewport.
+      final safe=2*((scroll.pixels+scroll.viewportDimension)/(size.height+8)).ceil();
+      final positions=adPositions(count:widget.items.length,
+        protected:(i)=>widget.items[i].primaryActivePromotion!=null,
+        firstSafe:safe>previousCount?safe:previousCount,
+        previous:_native.keys.lastOrNull??-1,interval:settings!['interval']);
+      if(positions.isEmpty){ticket.release();return;}
+      policy.used++;
+      setState(()=>_native[positions.single]=ticket);
+    });
+  }
+
   List<Widget> _buildListingSlivers(List<Listing> vipItems) {
     final gridDelegate = WebMarketplaceLayout.isWide(context)
         ? SliverGridDelegateWithFixedCrossAxisCount(
@@ -2328,6 +2395,21 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
             childAspectRatio: 0.94,
           )
         : _gridDelegate;
+    SliverChildBuilderDelegate cells(int start,int count){
+      final slots=_native.keys.where((i)=>i>=start&&i<start+count).toList();
+      return SliverChildBuilderDelegate((context,local){
+        var index=start+local;
+        for(final slot in slots){
+          if(index<slot)break;
+          if(index==slot){
+            final ticket=_native[slot]!;
+            return NativeAdCard(key:ValueKey(ticket.id),ticket:ticket);
+          }
+          index--;
+        }
+        return _buildCard(context,widget.items[index]);
+      },childCount:count+slots.length);
+    }
     const firstInsertionIndex = 12;
     const ordinaryItemsBeforeSecondShowcase = 40;
     final headCount = widget.items.length < firstInsertionIndex
@@ -2343,10 +2425,7 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
         padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
         sliver: SliverGrid(
           gridDelegate: gridDelegate,
-          delegate: SliverChildBuilderDelegate(
-            (context, index) => _buildCard(context, widget.items[index]),
-            childCount: headCount,
-          ),
+          delegate: cells(0,headCount),
         ),
       ),
     ];
@@ -2361,11 +2440,7 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
           padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
           sliver: SliverGrid(
             gridDelegate: gridDelegate,
-            delegate: SliverChildBuilderDelegate(
-              (context, index) =>
-                  _buildCard(context, widget.items[headCount + index]),
-              childCount: middleCount,
-            ),
+            delegate: cells(headCount,middleCount),
           ),
         ),
       );
@@ -2387,13 +2462,7 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
           padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
           sliver: SliverGrid(
             gridDelegate: gridDelegate,
-            delegate: SliverChildBuilderDelegate(
-              (context, index) => _buildCard(
-                context,
-                widget.items[headCount + middleCount + index],
-              ),
-              childCount: tailCount,
-            ),
+            delegate: cells(headCount+middleCount,tailCount),
           ),
         ),
       );
