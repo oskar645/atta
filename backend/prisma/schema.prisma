@@ -1281,3 +1281,24 @@ model AdVideo {
 
   @@map("ad_videos")
 }
+
+model AdDaily {
+  day DateTime @db.Date
+  source String
+  placement String
+  platform String
+  unit String
+  metrics Json
+  updated DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([day, source, placement, platform, unit])
+  @@map("ad_daily")
+}
+
+model AdReceipt {
+  id String @id @db.Uuid
+  created DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([created])
+  @@map("ad_receipts")
+}

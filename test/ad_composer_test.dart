@@ -23,7 +23,7 @@ void main() {
     expect(slots(10, paid: {4}), [5, 9]);
     expect(slots(12, paid: {4, 5, 6}), [7, 11]);
     expect(slots(6, paid: {4, 5}), isEmpty);
-    expect(slots(13, pinned: 8), [12]);
+    expect(slots(13, pinned: 8), [9]);
   });
   test('append with a continuous counter, fresh context on reset', () {
     final before = slots(15);

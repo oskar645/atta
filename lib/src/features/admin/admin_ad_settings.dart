@@ -1,3 +1,4 @@
+import 'ad_report.dart';
 import 'package:atta/src/services/api/api_client.dart';
 import 'package:atta/src/services/auth/token_storage.dart';
 import 'package:flutter/material.dart';
@@ -175,7 +176,7 @@ class _Settings extends State<AdminAdSettings>
                                       const Text('Отключить внешнюю рекламу')),
                               section('Рекламные места', [
                                 toggle('house', 'Собственные баннеры'),
-                                toggle('rotate','Автосмена баннеров'),
+                                toggle('rotate', 'Автосмена баннеров'),
                                 toggle('video', 'Автозапуск видео'),
                                 toggle('loop', 'Повтор видео'),
                                 source('Верхний'),
@@ -242,6 +243,7 @@ class _Settings extends State<AdminAdSettings>
                                     stats('Верхние баннеры', data!['top']),
                                     stats('Под категориями', data!['feed'])
                                   ]),
+                              section('Статистика по дням', [AdReport(api)]),
                               section('Безопасность рекламы', [
                                 const Text(
                                     'В кабинете РСЯ проверьте запреты на видео, казино, азартные игры, букмекеров, ставки, контент 18+, алкоголь, табак, электронные сигареты, сомнительные финансы, мошенничество и другие запрещённые темы. Для отдельного объявления добавьте домен или приложение в блокировки.'),

@@ -1,3 +1,4 @@
+import 'ad_events.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
@@ -9,6 +10,7 @@ import '../services/auth/token_storage.dart';
 
 class AdConfig extends ChangeNotifier with WidgetsBindingObserver {
   final _api = ApiClient(tokenStorage: TokenStorage());
+  late final events = AdEvents(_api);
   Timer? _timer;
   bool _closed = false, _loading = false;
   DateTime? _received;
@@ -49,6 +51,7 @@ class AdConfig extends ChangeNotifier with WidgetsBindingObserver {
       _start();
     } else {
       _timer?.cancel();
+      events.flush();
     }
   }
 
@@ -136,6 +139,7 @@ class AdConfig extends ChangeNotifier with WidgetsBindingObserver {
   @override
   void dispose() {
     _closed = true;
+    events.dispose();
     _timer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();

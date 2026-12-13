@@ -2038,7 +2038,14 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
       return;
     }
     try {
-      await context.read<FeedAdsService>().recordClick(ad.id);
+      if (contextPolicy != null &&
+          !kIsWeb &&
+          [TargetPlatform.android, TargetPlatform.iOS]
+              .contains(defaultTargetPlatform)) {
+        contextPolicy!.events.add(ad.id, 'clicks');
+      } else {
+        await context.read<FeedAdsService>().recordClick(ad.id);
+      }
     } catch (_) {}
     try {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -2239,7 +2246,11 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
   @override
   Widget build(BuildContext context) {
     final policy = context.watch<AdConfig?>();
-    contextPolicy = policy;
+    contextPolicy = kIsWeb ||
+            ![TargetPlatform.android, TargetPlatform.iOS]
+                .contains(defaultTargetPlatform)
+        ? null
+        : policy;
     _scheduleNative(policy);
     final visibleAd = widget.ad != null &&
         widget.ad!.isVisibleNow &&

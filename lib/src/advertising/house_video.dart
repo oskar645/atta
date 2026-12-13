@@ -5,9 +5,11 @@ import 'package:video_player/video_player.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
 class HouseVideo extends StatefulWidget {
-  const HouseVideo(this.url, {required this.loop, super.key});
+  const HouseVideo(this.url,
+      {required this.loop, required this.event, super.key});
   final String url;
   final bool loop;
+  final ValueChanged<String> event;
   @override
   State<HouseVideo> createState() => _VideoState();
 }
@@ -70,7 +72,22 @@ class _VideoState extends State<HouseVideo> with WidgetsBindingObserver {
       if (token != generation) return;
       await controller.setLooping(widget.loop);
       if (token != generation) return;
+      var completed = false;
+      controller.addListener(() {
+        if (!mounted || token != generation || completed) return;
+        final v = controller.value;
+        if (v.hasError) {
+          stop();
+          return;
+        }
+        if (v.isCompleted ||
+            (v.duration > Duration.zero && v.position >= v.duration * 0.98)) {
+          completed = true;
+          widget.event('completions');
+        }
+      });
       await controller.play();
+      if (token == generation) widget.event('starts');
       if (mounted && token == generation) setState(() {});
     } catch (_) {
       if (token == generation) stop();

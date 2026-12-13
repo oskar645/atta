@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
+
 import 'package:visibility_detector/visibility_detector.dart';
 import '../models/feed_ad.dart';
-import '../services/feed_ads_service.dart';
+
 import '../widgets/feed_ad_banner.dart';
 import 'ad_config.dart';
 import 'house_video.dart';
@@ -94,15 +94,14 @@ class _Slot extends State<BannerSlot> with WidgetsBindingObserver {
             key: ValueKey(ad.id),
             active: active,
             onSeen: () {
-              unawaited(context
-                  .read<FeedAdsService>()
-                  .recordImpression(ad.id)
-                  .catchError((Object _) {}));
+              policy.events.add(ad.id, 'shows');
             },
             child: child),
         video: video != null && active
             ? HouseVideo(video,
-                key: ValueKey((video, policy.loop)), loop: policy.loop)
+                key: ValueKey((video, policy.loop)),
+                loop: policy.loop,
+                event: (kind) => policy.events.add(ad.id, kind))
             : null);
     return VisibilityDetector(
         key: detector,
