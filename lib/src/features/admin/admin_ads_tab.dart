@@ -385,6 +385,29 @@ class _AdEditorDialogState extends State<_AdEditorDialog> {
     super.dispose();
   }
 
+  Future<void> _video() async {
+    final ads = context.read<FeedAdsService>();
+    setState(() => _uploadingImage = true);
+    try {
+      final file = await _picker.pickVideo(source: ImageSource.gallery);
+      if (file == null) return;
+      if (await file.length() > 20 * 1024 * 1024) throw StateError('Размер');
+      final url = await ads.prepareVideo(await file.readAsBytes());
+      if (mounted)
+        setState(() {
+          _pendingImage = null;
+          _imageCtrl.text = url;
+        });
+    } catch (_) {
+      if (mounted)
+        showAppSnack(context,
+            'Не удалось подготовить MP4. Проверьте формат, размер и доступность сервера.',
+            isError: true);
+    } finally {
+      if (mounted) setState(() => _uploadingImage = false);
+    }
+  }
+
   Future<void> _save() async {
     final title = _titleCtrl.text.trim();
     final imageUrl = _imageCtrl.text.trim();
@@ -605,6 +628,10 @@ class _AdEditorDialogState extends State<_AdEditorDialog> {
                           : 'Выбрать фото с телефона',
                     ),
                   ),
+                  OutlinedButton.icon(
+                      onPressed: _saving || _uploadingImage ? null : _video,
+                      icon: const Icon(Icons.movie_outlined),
+                      label: const Text('Видео MP4 · H.264 · до 15 с и 20 МБ')),
                   if (_pendingImage != null ||
                       _imageCtrl.text.trim().isNotEmpty)
                     TextButton.icon(

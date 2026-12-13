@@ -153,6 +153,23 @@ class FeedAdsService {
     throw StateError('Feed ad response does not contain ad.');
   }
 
+  Future<String> prepareVideo(Uint8List bytes) async {
+    const path = '/admin/advertising/video';
+    final job = await _apiClient.postMultipart(path,
+        bytes: bytes,
+        fileName: 'ad.mp4',
+        contentType: 'video/mp4',
+        authorized: true);
+    for (int attempt = 0; attempt < 60; attempt++) {
+      await Future<void>.delayed(const Duration(seconds: 2));
+      final result =
+          await _apiClient.get('$path/${job['id']}', authorized: true);
+      if (result['failed'] == true) break;
+      if (result['cover'] is String) return result['cover'];
+    }
+    throw StateError('Ошибка обработки видео');
+  }
+
   Future<FeedAd> createAd(FeedAd ad) async {
     _debugSource('FeedAds source: Timeweb');
     final response = await _api.create(ad.toMap());

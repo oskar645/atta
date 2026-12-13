@@ -1273,3 +1273,11 @@ model AdRevision {
 
   @@map("ad_revisions")
 }
+
+model AdVideo {
+  cover String @id
+  url String
+  created DateTime @default(now()) @db.Timestamptz(3)
+
+  @@map("ad_videos")
+}

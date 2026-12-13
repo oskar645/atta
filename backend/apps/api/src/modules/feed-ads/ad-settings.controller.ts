@@ -23,9 +23,17 @@ export class AdSettingsController {
   @Get('advertising/config')
   async read() {
     const cached = await this.redis.get(key).catch(() => null);
-    const row: Revision = cached ? JSON.parse(cached) : await this.latest();
-    if (!cached) await this.redis.setWithTtl(key, JSON.stringify(row), 10).catch(() => {});
-    return {version: row.version, config: publicSettings(row.config, process.env.ADS_PRODUCTION === 'true')};
+    if (cached) return JSON.parse(cached);
+    const row = await this.latest();
+    const config = publicSettings(row.config, process.env.ADS_PRODUCTION === 'true');
+    const slides = config.house && config.slides.some(s => s !== 'house')
+      ? await this.db.$queryRaw<{id:string; url:string|null}[]>`
+        SELECT a.id, v.url FROM feed_ads a LEFT JOIN ad_videos v ON v.cover=a.image_url
+        WHERE a.is_active AND (a.expires_at IS NULL OR a.expires_at > now())
+        ORDER BY a.activated_at, a.created_at LIMIT 3` : [];
+    const result = {version:row.version, config, slides};
+    await this.redis.setWithTtl(key, JSON.stringify(result), 10).catch(() => {});
+    return result;
   }
 
   @UseGuards(JwtAuthGuard, AdminGuard)
