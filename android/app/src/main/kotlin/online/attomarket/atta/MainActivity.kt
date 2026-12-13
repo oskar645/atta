@@ -19,6 +19,10 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+            val factory = NativeCards(this, flutterEngine.dartExecutor.binaryMessenger)
+            flutterEngine.platformViewsController.registry.registerViewFactory("atta/native", factory)
+        }
         AndroidRestoreCredentialsBridge(
             this,
             MethodChannel(

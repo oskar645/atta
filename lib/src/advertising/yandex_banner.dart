@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:yandex_mobileads/mobile_ads.dart';
 import 'ad_config.dart';
 
+Future<void> initializeYandex() => _Banner.init ??= _Banner.initialize();
+
 class YandexDemoBanner extends StatefulWidget {
   const YandexDemoBanner(
       {super.key,
@@ -42,7 +44,7 @@ class _Banner extends State<YandexDemoBanner> {
     }
     timeout = Timer(const Duration(seconds: 8), fail);
     try {
-      await (init ??= initialize());
+      await initializeYandex();
       if (!mounted || failed) return;
       final ad = BannerAd(
           adSize: BannerAdSize.inline(

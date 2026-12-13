@@ -102,13 +102,14 @@ class AdConfig extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   bool get loop => config['loop'] == true;
-  bool demo(String id) {
+  int used = 0;
+  bool demo(String id) => source(id) == 'yandex' && testAllowed;
+  bool get testAllowed {
     if (!kDebugMode || !const bool.fromEnvironment('ATTA_ADS_DEMO'))
       return false;
     final os =
         config[defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android'];
-    return source(id) == 'yandex' &&
-        config['external'] == true &&
+    return config['external'] == true &&
         config['yandex'] == true &&
         config['test'] == true &&
         os is Map &&
