@@ -193,6 +193,18 @@ export class ListingsController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @Delete(':id/draft')
+  discardDraft(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.listingsService.discardDraft(id, user);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post(':id/draft-touch')
+  touchDraft(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.listingsService.touchDraft(id, user);
+  }
+
+  @UseGuards(JwtAuthGuard)
   @Patch(':id')
   update(
     @Param('id') id: string,

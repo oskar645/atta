@@ -220,30 +220,20 @@ export class StorageService {
   }
 
   async deleteListingPhotosForListings(listingIds: string[]) {
-    if (listingIds.length === 0) {
-      return;
-    }
+    if (listingIds.length === 0) return;
+
     const photos = await this.prisma.listingPhoto.findMany({
       where: {
-        listingId: {
-          in: listingIds,
-        },
-      },
-      select: {
-        id: true,
-        storageBucket: true,
-        storageKey: true,
+        listingId: { in: listingIds },
       },
     });
-    await Promise.all(
-      photos.map((photo) =>
-        this.deleteStoredFile(
-          'listings',
-          photo.storageKey,
-          photo.storageBucket,
-        ),
-      ),
-    );
+    for (const photo of photos) {
+      const previewKey = (photo as { feedPreviewKey?: string }).feedPreviewKey;
+      if (previewKey && previewKey !== photo.storageKey) {
+        await this.deleteStoredFile('listings', previewKey, photo.storageBucket);
+      }
+      await this.deleteStoredFile('listings', photo.storageKey, photo.storageBucket);
+    }
     await this.prisma.listingPhoto.deleteMany({
       where: {
         id: {

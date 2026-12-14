@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { createFeedThumbnail } from './feed-thumbnail';
 import { Optional } from '@nestjs/common';
 import { SavedSearchAlertsService } from '../saved-searches/saved-search-alerts.service';
@@ -527,6 +528,85 @@ export class ListingsService {
     @Optional() private readonly adminDashboardSignal?: AdminDashboardSignal,
     @Optional() private readonly notificationsService?: NotificationsService,
   ) {}
+
+  private cleanupTimer?: NodeJS.Timeout;
+
+  onModuleInit() {
+    if (process.env.LISTING_FILE_CLEANUP !== 'true') return;
+    this.cleanupTimer = setInterval(() => {
+      void this.cleanupExpiredDrafts().catch(() => console.warn('Listing cleanup deferred'));
+    }, 60_000);
+    this.cleanupTimer.unref();
+  }
+
+  onModuleDestroy() {
+    clearInterval(this.cleanupTimer);
+  }
+
+  async cleanupExpiredDrafts() {
+    await this.prisma.$executeRaw`
+      UPDATE listings SET status='DELETED', deleted_at=now()
+      WHERE id IN (SELECT id FROM listings WHERE title=${LISTING_DRAFT_TITLE_PLACEHOLDER}
+        AND description=${LISTING_DRAFT_TITLE_PLACEHOLDER} AND price=0
+        AND status='PENDING' AND published_at IS NULL AND deleted_at IS NULL
+        AND updated_at < now() - interval '24 hours'
+        AND NOT EXISTS (SELECT 1 FROM listing_photos p WHERE p.listing_id=listings.id
+          AND p.created_at >= now() - interval '24 hours')
+        LIMIT 25 FOR UPDATE SKIP LOCKED)`;
+    await this.prisma.$executeRaw`
+      DELETE FROM listing_photos WHERE id IN (
+        SELECT p.id FROM listing_photos p JOIN listings l ON p.listing_id=l.id
+        WHERE l.status='DELETED' AND l.deleted_at IS NOT NULL LIMIT 50)`;
+    const files = await this.prisma.$queryRaw<{storage_key:string;bucket:string}[]>`
+      UPDATE listing_file_cleanup SET retry_at=now()+interval '10 minutes'
+      WHERE storage_key IN (SELECT q.storage_key FROM listing_file_cleanup q
+        WHERE retry_at<=now() AND NOT EXISTS (SELECT 1 FROM listing_photos p
+          WHERE p.storage_key=q.storage_key OR p.feed_preview_key=q.storage_key
+            OR p.public_url=q.public_url)
+        ORDER BY retry_at LIMIT 30 FOR UPDATE SKIP LOCKED)
+      RETURNING storage_key,bucket`;
+    for (const file of files) {
+      try {
+        await this.storageService.deleteStoredFile('listings',file.storage_key,file.bucket);
+        await this.prisma.$executeRaw`DELETE FROM listing_file_cleanup WHERE storage_key=${file.storage_key}`;
+      } catch {
+        console.warn('Listing photo cleanup will retry');
+      }
+    }
+  }
+
+  async discardDraft(id: string, user: AuthenticatedUser) {
+    return this.prisma.$transaction(async tx => {
+      const result = await tx.listing.updateMany({
+        where: {id,ownerId:user.userId,status:ListingStatus.PENDING,
+          title:LISTING_DRAFT_TITLE_PLACEHOLDER, publishedAt:null,deletedAt:null},
+        data: {status:ListingStatus.DELETED,deletedAt:new Date()},
+      });
+      if (result.count) await tx.listingPhoto.deleteMany({where:{listingId:id}});
+      return result;
+    });
+  }
+
+  async touchDraft(id: string, user: AuthenticatedUser) {
+    return this.prisma.listing.updateMany({
+      where: {id,ownerId:user.userId,status:ListingStatus.PENDING,
+        title:LISTING_DRAFT_TITLE_PLACEHOLDER, publishedAt:null,deletedAt:null},
+      data: {updatedAt:new Date()},
+    });
+  }
+
+  private prepareCover(listing: {id:string;ownerId:string;title:string;status:ListingStatus;
+    photos: {id:string;storageKey:string;storageBucket:string;sizeBytes:number|null}[]}) {
+    const cover = listing.photos?.[0];
+    const sold = listing.status === ListingStatus.SOLD;
+    if (!cover || listing.title === LISTING_DRAFT_TITLE_PLACEHOLDER ||
+        listing.status === ListingStatus.DELETED || cover.storageKey.startsWith('placeholder/') ||
+        (!sold && (cover as {feedPreviewKey?:string}).feedPreviewKey) ||
+        (cover.sizeBytes ?? 0) <= (sold ? 20 : 50)*1024) return;
+    void this.storageService.readStoredFile('listings',cover.storageKey,cover.storageBucket)
+      .then(bytes => createFeedThumbnail(this.prisma,this.storageService,cover.id,
+        listing.id, listing.ownerId, bytes,sold)).catch(() => {});
+  }
 
   private validateLocation(location?: Record<string, unknown>) {
     if (location == null) return;
@@ -1815,7 +1895,7 @@ export class ListingsService {
 
       const savedListing = await tx.listing.update({
         where: {
-          id,
+          id, deletedAt: null, status: {notIn: [ListingStatus.SOLD, ListingStatus.DELETED]},
         },
         data: {
           title: dto.title?.trim(),
@@ -1876,22 +1956,26 @@ export class ListingsService {
       });
 
       if (dto.photo_urls) {
-        await tx.listingPhoto.deleteMany({
-          where: {
-            listingId: id,
-          },
-        });
-
-        if (dto.photo_urls.length) {
-          await tx.listingPhoto.createMany({
-            data: dto.photo_urls.map((url, index) => ({
-              listingId: id,
-              storageKey: `placeholder/${id}/${index}`,
-              publicUrl: url,
-              sortOrder: index,
-            })),
-          });
+        const existing = new Map(listing.photos.map(photo => [photo.publicUrl, photo]));
+        const retained: string[] = [];
+        const additions: {listingId:string; storageKey:string; publicUrl:string; sortOrder:number}[] = [];
+        for (const [index, url] of dto.photo_urls.entries()) {
+          const photo = existing.get(url);
+          if (photo) {
+            existing.delete(url);
+            retained.push(photo.id);
+            await tx.listingPhoto.update({where:{id:photo.id},data:{sortOrder:index}});
+          } else {
+            additions.push({
+              listingId:id, publicUrl:url, sortOrder:index,
+              storageKey:`placeholder/${id}/${randomUUID()}`,
+            });
+          }
         }
+        await tx.listingPhoto.deleteMany({
+          where: {listingId:id, id:{notIn:retained}},
+        });
+        if (additions.length) await tx.listingPhoto.createMany({data:additions});
       }
 
       const updatedListing = await tx.listing.findUniqueOrThrow({
@@ -1904,6 +1988,7 @@ export class ListingsService {
       return updatedListing;
     });
 
+    this.prepareCover(updated);
     if (updated.status === ListingStatus.APPROVED && listing.status !== ListingStatus.APPROVED) {
       await this.savedSearchAlerts?.notifyApprovedListing(updated.id);
     }
@@ -2024,6 +2109,14 @@ export class ListingsService {
       },
       include: listingInclude,
     });
+    if (process.env.LISTING_FILE_CLEANUP === 'true' &&
+        nextStatus === ListingStatus.SOLD && updated.photos?.length) {
+      this.prepareCover(updated);
+      await this.prisma.listingPhoto.deleteMany({
+        where: {listingId:id, id:{not:updated.photos[0].id}, listing:{status:ListingStatus.SOLD}},
+      });
+      updated.photos.splice(1);
+    }
     this.adminDashboardSignal?.changed('listings');
 
     return {
@@ -2284,6 +2377,13 @@ export class ListingsService {
     if (listing.ownerId !== authUser.userId && authUser.role !== 'admin') {
       throw new ForbiddenException('Only owner or admin can upload listing photo');
     }
+    if (
+      listing.deletedAt != null ||
+      listing.status === ListingStatus.DELETED ||
+      listing.status === ListingStatus.SOLD
+    ) {
+      throw new BadRequestException('Нельзя добавить фото к проданному или удалённому объявлению');
+    }
     if (listing.photos.length >= 10) {
       throw new BadRequestException('Listing photo limit is 10');
     }
@@ -2319,14 +2419,12 @@ export class ListingsService {
       return created;
     });
 
-    void createFeedThumbnail(this.prisma, this.storageService, photo.id,
-      listingId, authUser.userId, file.buffer);
-
     const updated = await this.prisma.listing.findUniqueOrThrow({
       where: { id: listingId },
       include: listingInclude,
     });
 
+    this.prepareCover(updated);
     if (this.entersModerationQueue(listing, updated)) {
       this.adminDashboardSignal?.changed('listings');
       await this.notifyAdminsOfModeration(updated);
@@ -2421,6 +2519,7 @@ export class ListingsService {
       include: listingInclude,
     });
 
+    this.prepareCover(updated);
     if (this.entersModerationQueue(listing, updated)) {
       this.adminDashboardSignal?.changed('listings');
       await this.notifyAdminsOfModeration(updated);
