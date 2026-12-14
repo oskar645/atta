@@ -1,3 +1,5 @@
+import 'dart:io' show File;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'listing_drafts.dart';
 import 'add_listing_screen.dart';
 import '../home/web_marketplace_layout.dart';
@@ -104,6 +106,11 @@ class MyListingsScreen extends StatefulWidget {
   State<MyListingsScreen> createState() => _MyListingsScreenState();
 }
 
+bool _isSubmitted(Listing item) => !(item.normalizedStatus == 'pending' &&
+    item.title.trim() == 'Черновик объявления' &&
+    item.price == 0 &&
+    item.publishedAt == null);
+
 class _MyListingsScreenState extends State<MyListingsScreen>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   static const double _bottomCreateButtonReserve = 92;
@@ -167,42 +174,88 @@ class _MyListingsScreenState extends State<MyListingsScreen>
     }
   }
 
-  Widget _withDrafts(int tab, Widget child) {
-    if (tab != 1 || _drafts.isEmpty) return child;
-    return Column(children: [
-      ConstrainedBox(
-          constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(context).height * .32),
-          child: ListView.builder(
-              shrinkWrap: true,
-              itemCount: _drafts.length,
-              itemBuilder: (context, index) {
-                final row = _drafts[index];
-                final title = (row['title'] as String).trim();
-                final left = DateTime.fromMillisecondsSinceEpoch(row['expires'])
-                    .difference(DateTime.now());
-                return Card(
-                    margin: const EdgeInsets.fromLTRB(12, 6, 12, 2),
-                    child: ListTile(
-                      leading: Icon(Icons.edit_note_outlined,
-                          color: Theme.of(context).colorScheme.primary),
-                      title: Text(title.isEmpty ? 'Черновик' : title,
-                          maxLines: 1, overflow: TextOverflow.ellipsis),
-                      subtitle: Text(
-                          'Черновик · осталось ${left.inHours} ч ${left.inMinutes % 60} мин\nПродолжить заполнение'),
-                      isThreeLine: true,
-                      onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                              builder: (_) => AddListingScreen(draft: row))),
-                      trailing: IconButton(
-                          tooltip: 'Удалить черновик',
-                          icon: const Icon(Icons.delete_outline),
-                          onPressed: () => _discard(row)),
-                    ));
-              })),
-      Expanded(child: child)
-    ]);
+  Widget _draftCard(Map<String, dynamic> row, Listing? server) {
+    final title = (row['title'] as String).trim();
+    final price = parseFormattedPrice(row['price'] as String);
+    final left = DateTime.fromMillisecondsSinceEpoch(row['expires'])
+        .difference(DateTime.now());
+    final local = row['photos'] as List;
+    final photos = server?.photoItems ?? const <ListingPhotoItem>[];
+    final count = photos.length > local.length ? photos.length : local.length;
+    Widget photo(int index) {
+      final item = index < local.length ? local[index] as Map : null;
+      final path = item?['path'] as String? ?? '';
+      final remote = photos.where((p) => p.id == item?['id']).firstOrNull ??
+          (index < photos.length ? photos[index] : null);
+      if (remote != null && remote.url.isNotEmpty) {
+        return MediaPreviewBox(
+            imageUrl: remote.url, categoryHint: 'listings', borderRadius: 10);
+      }
+      if (!kIsWeb && path.isNotEmpty) {
+        return Image.file(File(path),
+            fit: BoxFit.cover,
+            cacheWidth: 240,
+            errorBuilder: (_, __, ___) => const Icon(Icons.photo_outlined));
+      }
+      return const Icon(Icons.photo_outlined);
+    }
+
+    void resume() {
+      Navigator.push(context,
+          MaterialPageRoute(builder: (_) => AddListingScreen(draft: row)));
+    }
+
+    return Card(
+        key: ValueKey("draft-${row['key']}"),
+        margin: EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+            onTap: resume,
+            child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(children: [
+                        Expanded(
+                            child: Text(
+                                'Черновик · осталось ${left.inHours} ч ${left.inMinutes % 60} мин',
+                                style: Theme.of(context).textTheme.bodySmall)),
+                        IconButton(
+                            tooltip: 'Удалить черновик',
+                            icon: const Icon(Icons.delete_outline),
+                            onPressed: () => _discard(row)),
+                      ]),
+                      if (count > 0)
+                        SizedBox(
+                            height: 69,
+                            child: ListView.separated(
+                                scrollDirection: Axis.horizontal,
+                                itemCount: count,
+                                separatorBuilder: (_, __) =>
+                                    const SizedBox(width: 6),
+                                itemBuilder: (_, index) => ClipRRect(
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: SizedBox(
+                                        width: 92, child: photo(index))))),
+                      if (title.isNotEmpty)
+                        Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Text(title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style:
+                                    Theme.of(context).textTheme.titleMedium)),
+                      if (price > 0)
+                        Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Text('${formatPrice(price)} ₽',
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.bold))),
+                      TextButton(
+                          onPressed: resume,
+                          child: const Text('Продолжить заполнение')),
+                    ]))));
   }
 
   Map<int, int> _tabCounts = const <int, int>{};
@@ -285,6 +338,7 @@ class _MyListingsScreenState extends State<MyListingsScreen>
       for (final entry in _tabs.asMap().entries)
         entry.key: service
             .peekMyListingsByStatuses(statuses: entry.value.statuses)
+            .where(_isSubmitted)
             .length,
     };
     if (_sameCounts(_tabCounts, next)) return;
@@ -335,6 +389,16 @@ class _MyListingsScreenState extends State<MyListingsScreen>
     final auth = context.read<AuthService>();
     final svc = context.read<ListingsService>();
     final uid = auth.currentUser!.uid;
+    final pending = {
+      for (final item in svc
+          .peekMyListingsByStatuses(statuses: const {'approved', 'pending'}))
+        item.id: item,
+    };
+    final cards = [
+      for (final row in _drafts)
+        if (pending[row['id']] == null || !_isSubmitted(pending[row['id']]!))
+          _draftCard(row, pending[row['id']]),
+    ];
 
     return Scaffold(
       appBar: AppBar(
@@ -352,7 +416,7 @@ class _MyListingsScreenState extends State<MyListingsScreen>
                   child: _TabLabel(
                     title: entry.value.title,
                     count: (_tabCounts[entry.key] ?? 0) +
-                        (entry.key == 1 ? _drafts.length : 0),
+                        (entry.key == 1 ? cards.length : 0),
                   ),
                 ),
               )
@@ -377,33 +441,32 @@ class _MyListingsScreenState extends State<MyListingsScreen>
                 .asMap()
                 .entries
                 .map(
-                  (entry) => _withDrafts(
-                      entry.key,
-                      ApiConfig.useTimewebBackend
-                          ? _TimewebMyListingsTab(
-                              userId: uid,
-                              statuses: entry.value.statuses,
-                              emptyText: entry.value.emptyText,
-                              bottomPadding: _bottomCreateButtonReserve,
-                              onScrollNotification: _handleCreateButtonScroll,
-                              initialListingId:
+                  (entry) => ApiConfig.useTimewebBackend
+                      ? _TimewebMyListingsTab(
+                          draftCards: entry.key == 1 ? cards : const [],
+                          userId: uid,
+                          statuses: entry.value.statuses,
+                          emptyText: entry.value.emptyText,
+                          bottomPadding: _bottomCreateButtonReserve,
+                          onScrollNotification: _handleCreateButtonScroll,
+                          initialListingId:
+                              widget.initialListingId.isNotEmpty &&
+                                      widget.initialTabIndex == entry.key
+                                  ? widget.initialListingId
+                                  : '',
+                          autoOpenInitialListing:
+                              widget.autoOpenInitialListing &&
                                   widget.initialListingId.isNotEmpty &&
-                                          widget.initialTabIndex == entry.key
-                                      ? widget.initialListingId
-                                      : '',
-                              autoOpenInitialListing:
-                                  widget.autoOpenInitialListing &&
-                                      widget.initialListingId.isNotEmpty &&
-                                      widget.initialTabIndex == entry.key,
-                            )
-                          : _ListingsTab(
-                              stream: svc.streamMyListingsByStatuses(
-                                uid,
-                                statuses: entry.value.statuses,
-                              ),
-                              bottomPadding: _bottomCreateButtonReserve,
-                              onScrollNotification: _handleCreateButtonScroll,
-                            )),
+                                  widget.initialTabIndex == entry.key,
+                        )
+                      : _ListingsTab(
+                          stream: svc.streamMyListingsByStatuses(
+                            uid,
+                            statuses: entry.value.statuses,
+                          ),
+                          bottomPadding: _bottomCreateButtonReserve,
+                          onScrollNotification: _handleCreateButtonScroll,
+                        ),
                 )
                 .toList(),
           ),
@@ -558,7 +621,9 @@ class _MyListingsTabConfig {
 }
 
 class _TimewebMyListingsTab extends StatefulWidget {
+  final List<Widget> draftCards;
   const _TimewebMyListingsTab({
+    required this.draftCards,
     required this.userId,
     required this.statuses,
     required this.emptyText,
@@ -969,8 +1034,11 @@ class _TimewebMyListingsTabState extends State<_TimewebMyListingsTab>
     return FutureBuilder<List<Listing>>(
       future: _future,
       builder: (context, snap) {
-        final items = _items ?? snap.data ?? const <Listing>[];
-        if (_loading && items.isEmpty) {
+        final items = (_items ?? snap.data ?? const <Listing>[])
+            .where(_isSubmitted)
+            .toList();
+        final drafts = widget.draftCards;
+        if (_loading && items.isEmpty && drafts.isEmpty) {
           return ListView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.all(12),
@@ -984,7 +1052,7 @@ class _TimewebMyListingsTabState extends State<_TimewebMyListingsTab>
           );
         }
 
-        if (_errorText != null && items.isEmpty) {
+        if (_errorText != null && items.isEmpty && drafts.isEmpty) {
           return _AsyncStateView(
             message: _errorText!,
             actionLabel: 'Повторить',
@@ -992,7 +1060,7 @@ class _TimewebMyListingsTabState extends State<_TimewebMyListingsTab>
           );
         }
 
-        if (_errorText != null && items.isNotEmpty) {
+        if (_errorText != null && (items.isNotEmpty || drafts.isNotEmpty)) {
           return AttaRefreshIndicator(
             onRefresh: _refresh,
             child: ListView(
@@ -1004,6 +1072,7 @@ class _TimewebMyListingsTabState extends State<_TimewebMyListingsTab>
                 12 + widget.bottomPadding,
               ),
               children: [
+                ...drafts,
                 ...items.map((item) => Padding(
                       padding: const EdgeInsets.only(bottom: 10),
                       child: _MyListingTile(
@@ -1024,7 +1093,7 @@ class _TimewebMyListingsTabState extends State<_TimewebMyListingsTab>
           );
         }
 
-        if (_loadedOnce && items.isEmpty) {
+        if (_loadedOnce && items.isEmpty && drafts.isEmpty && !_hasMore) {
           return AttaRefreshIndicator(
             onRefresh: _refresh,
             child: ListView(
@@ -1058,9 +1127,11 @@ class _TimewebMyListingsTabState extends State<_TimewebMyListingsTab>
                 12,
                 12 + widget.bottomPadding,
               ),
-              itemCount: rowCount + (_isLoadingMore ? 1 : 0),
+              itemCount: drafts.length + rowCount + (_isLoadingMore ? 1 : 0),
               separatorBuilder: (_, __) => const SizedBox(height: 10),
-              itemBuilder: (_, row) {
+              itemBuilder: (_, index) {
+                if (index < drafts.length) return drafts[index];
+                final row = index - drafts.length;
                 if (row >= rowCount) return const _LoadMoreFooter();
                 final first = row * columns;
                 if (columns == 1) return listingTile(first);

@@ -1,3 +1,5 @@
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:atta/src/features/listings/listing_drafts.dart';
 import 'dart:async';
 
 import 'package:atta/src/features/listings/my_listings_screen.dart';
@@ -12,6 +14,54 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
 void main() {
+  testWidgets('draft appears once with saved price and photos only in actions',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await ListingDrafts.put('user-1', {
+      'key': 'draft-key',
+      'id': 'draft-id',
+      'title': '',
+      'price': '750',
+      'expires':
+          DateTime.now().add(const Duration(hours: 24)).millisecondsSinceEpoch,
+      'photos': [
+        {'id': 'a', 'path': ''},
+        {'id': 'b', 'path': ''}
+      ],
+    });
+    final service = _GroupedListingsService();
+    service._items.add(Listing.fromMap({
+      'id': 'draft-id',
+      'owner_id': 'user-1',
+      'title': 'Черновик объявления',
+      'status': 'pending',
+      'price': 0,
+      'created_at': '2026-12-14T01:00:00Z',
+    }));
+    await tester.pumpWidget(MultiProvider(providers: [
+      Provider<AuthService>.value(value: _FakeAuthService()),
+      Provider<FollowService>.value(value: _FakeFollowService()),
+      Provider<ListingsService>.value(value: service),
+    ], child: const MaterialApp(home: MyListingsScreen())));
+    await tester.pumpAndSettle();
+    expect(find.text('Черновик объявления'), findsNothing);
+    expect(find.text('На проверке'), findsOneWidget);
+    for (final tab in ['Активные', 'Ждут действия']) {
+      expect(
+          tester
+              .widget<Text>(find.byKey(ValueKey('my_listings_tab_count:$tab')))
+              .data,
+          '2');
+    }
+    await tester.tap(find.text('Ждут действия'));
+    await tester.pumpAndSettle();
+    expect(find.text('Продолжить заполнение'), findsOneWidget);
+    expect(find.text('750 ₽'), findsOneWidget);
+    expect(find.byIcon(Icons.photo_outlined), findsNWidgets(2));
+    await tester.pumpWidget(const SizedBox.shrink());
+    SharedPreferences.setMockInitialValues({});
+  });
+
   testWidgets('my listings first load shows skeleton then empty state',
       (tester) async {
     final listingsService = _DelayedListingsService();
