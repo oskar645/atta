@@ -1,3 +1,5 @@
+import 'listing_drafts.dart';
+import 'add_listing_screen.dart';
 import '../home/web_marketplace_layout.dart';
 import 'package:atta/src/features/favorites/favorites_screen.dart';
 import 'package:atta/src/features/listings/edit_listing_screen.dart';
@@ -126,6 +128,83 @@ class _MyListingsScreenState extends State<MyListingsScreen>
 
   late final TabController _tab;
   StreamSubscription<void>? _countsRefreshSub;
+  List<Map<String, dynamic>> _drafts = [];
+  Timer? _draftTimer;
+  Future<void> _readDrafts() async {
+    if (!mounted) return;
+    final uid = context.read<AuthService>().currentUser?.uid ?? '';
+    final rows = await ListingDrafts.list(uid);
+    if (mounted && context.read<AuthService>().currentUser?.uid == uid) {
+      setState(() => _drafts = rows);
+    }
+  }
+
+  Future<void> _discard(Map<String, dynamic> row) async {
+    final uid = context.read<AuthService>().currentUser!.uid;
+    final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+                title: const Text('Удалить черновик вместе с фото?'),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(c, false),
+                      child: const Text('Отмена')),
+                  TextButton(
+                      onPressed: () => Navigator.pop(c, true),
+                      child: const Text('Удалить')),
+                ]));
+    if (confirmed != true || !mounted) return;
+    try {
+      if (row['id'] != '') {
+        await context.read<ListingsService>().discardDraft(row['id']);
+      }
+      await ListingDrafts.remove(uid, row['key']);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Не удалось удалить черновик. Повторите позже.')));
+      }
+    }
+  }
+
+  Widget _withDrafts(int tab, Widget child) {
+    if (tab != 1 || _drafts.isEmpty) return child;
+    return Column(children: [
+      ConstrainedBox(
+          constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * .32),
+          child: ListView.builder(
+              shrinkWrap: true,
+              itemCount: _drafts.length,
+              itemBuilder: (context, index) {
+                final row = _drafts[index];
+                final title = (row['title'] as String).trim();
+                final left = DateTime.fromMillisecondsSinceEpoch(row['expires'])
+                    .difference(DateTime.now());
+                return Card(
+                    margin: const EdgeInsets.fromLTRB(12, 6, 12, 2),
+                    child: ListTile(
+                      leading: Icon(Icons.edit_note_outlined,
+                          color: Theme.of(context).colorScheme.primary),
+                      title: Text(title.isEmpty ? 'Черновик' : title,
+                          maxLines: 1, overflow: TextOverflow.ellipsis),
+                      subtitle: Text(
+                          'Черновик · осталось ${left.inHours} ч ${left.inMinutes % 60} мин\nПродолжить заполнение'),
+                      isThreeLine: true,
+                      onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => AddListingScreen(draft: row))),
+                      trailing: IconButton(
+                          tooltip: 'Удалить черновик',
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed: () => _discard(row)),
+                    ));
+              })),
+      Expanded(child: child)
+    ]);
+  }
+
   Map<int, int> _tabCounts = const <int, int>{};
   bool _showCreateButton = true;
   double _scrollDirectionDistance = 0;
@@ -133,6 +212,10 @@ class _MyListingsScreenState extends State<MyListingsScreen>
   @override
   void initState() {
     super.initState();
+    ListingDrafts.changed.addListener(_readDrafts);
+    _draftTimer =
+        Timer.periodic(const Duration(minutes: 1), (_) => _readDrafts());
+    unawaited(_readDrafts());
     WidgetsBinding.instance.addObserver(this);
     _debugMyListingsLog('RUNTIME_SCREEN_INIT');
     _debugMyListingsLog(
@@ -158,6 +241,8 @@ class _MyListingsScreenState extends State<MyListingsScreen>
     WidgetsBinding.instance.removeObserver(this);
     _tab.removeListener(_handleTabChanged);
     _countsRefreshSub?.cancel();
+    _draftTimer?.cancel();
+    ListingDrafts.changed.removeListener(_readDrafts);
     _tab.dispose();
     super.dispose();
   }
@@ -266,7 +351,8 @@ class _MyListingsScreenState extends State<MyListingsScreen>
                 (entry) => Tab(
                   child: _TabLabel(
                     title: entry.value.title,
-                    count: _tabCounts[entry.key] ?? 0,
+                    count: (_tabCounts[entry.key] ?? 0) +
+                        (entry.key == 1 ? _drafts.length : 0),
                   ),
                 ),
               )
@@ -291,31 +377,33 @@ class _MyListingsScreenState extends State<MyListingsScreen>
                 .asMap()
                 .entries
                 .map(
-                  (entry) => ApiConfig.useTimewebBackend
-                      ? _TimewebMyListingsTab(
-                          userId: uid,
-                          statuses: entry.value.statuses,
-                          emptyText: entry.value.emptyText,
-                          bottomPadding: _bottomCreateButtonReserve,
-                          onScrollNotification: _handleCreateButtonScroll,
-                          initialListingId:
-                              widget.initialListingId.isNotEmpty &&
-                                      widget.initialTabIndex == entry.key
-                                  ? widget.initialListingId
-                                  : '',
-                          autoOpenInitialListing:
-                              widget.autoOpenInitialListing &&
+                  (entry) => _withDrafts(
+                      entry.key,
+                      ApiConfig.useTimewebBackend
+                          ? _TimewebMyListingsTab(
+                              userId: uid,
+                              statuses: entry.value.statuses,
+                              emptyText: entry.value.emptyText,
+                              bottomPadding: _bottomCreateButtonReserve,
+                              onScrollNotification: _handleCreateButtonScroll,
+                              initialListingId:
                                   widget.initialListingId.isNotEmpty &&
-                                  widget.initialTabIndex == entry.key,
-                        )
-                      : _ListingsTab(
-                          stream: svc.streamMyListingsByStatuses(
-                            uid,
-                            statuses: entry.value.statuses,
-                          ),
-                          bottomPadding: _bottomCreateButtonReserve,
-                          onScrollNotification: _handleCreateButtonScroll,
-                        ),
+                                          widget.initialTabIndex == entry.key
+                                      ? widget.initialListingId
+                                      : '',
+                              autoOpenInitialListing:
+                                  widget.autoOpenInitialListing &&
+                                      widget.initialListingId.isNotEmpty &&
+                                      widget.initialTabIndex == entry.key,
+                            )
+                          : _ListingsTab(
+                              stream: svc.streamMyListingsByStatuses(
+                                uid,
+                                statuses: entry.value.statuses,
+                              ),
+                              bottomPadding: _bottomCreateButtonReserve,
+                              onScrollNotification: _handleCreateButtonScroll,
+                            )),
                 )
                 .toList(),
           ),

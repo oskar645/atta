@@ -1,3 +1,5 @@
+import 'listing_drafts.dart';
+import 'dart:convert';
 import '../home/web_marketplace_layout.dart';
 // lib/src/features/listings/add_listing_screen.dart
 import 'dart:async';
@@ -33,7 +35,8 @@ import 'package:provider/provider.dart';
 import 'package:atta/src/widgets/yandex_address_field.dart';
 
 class AddListingScreen extends StatefulWidget {
-  const AddListingScreen({super.key});
+  const AddListingScreen({super.key, this.draft});
+  final Map<String, dynamic>? draft;
 
   @override
   State<AddListingScreen> createState() => _AddListingScreenState();
@@ -164,7 +167,13 @@ class _AddListingScreenState extends State<AddListingScreen> {
   String _draftListingId = '';
   Future<String>? _draftListingInFlight;
   bool _publishedDraft = false;
-  ListingsService? _listingsServiceForCleanup;
+  late final ListingsService _draftService;
+  late final String _draftOwner;
+  late final String _draftKey;
+  Timer? _draftTimer;
+  String _lastDraft = '';
+  bool _sending = false;
+  final _remotePhotos = <String, String>{};
   int _nextPhotoLocalId = 0;
   ListingVideo? _video;
   bool _videoUnresolved = false;
@@ -526,6 +535,64 @@ class _AddListingScreenState extends State<AddListingScreen> {
     if (phone.isNotEmpty) {
       _phone.text = formatRuPhoneForField(phone);
     }
+    _draftService = context.read<ListingsService>();
+    _draftOwner = context.read<AuthService>().currentUser?.uid ?? '';
+    final row = widget.draft;
+    _draftKey = row?['key'] ?? DateTime.now().microsecondsSinceEpoch.toString();
+    if (row != null) {
+      _draftListingId = row['id'];
+      _title.text = row['title'];
+      _city.text = row['city'];
+      _desc.text = row['desc'];
+      _price.text = row['price'];
+      _phone.text = row['phone'];
+      _oemPartNumber.text = row['oemPartNumber'];
+      _carYear.text = row['carYear'];
+      _carMileage.text = row['carMileage'];
+      _carEngine.text = row['carEngine'];
+      _carPower.text = row['carPower'];
+      _carOwners.text = row['carOwners'];
+      _carVin.text = row['carVin'];
+      _carNote.text = row['carNote'];
+      _latitude = row['latitude'];
+      _longitude = row['longitude'];
+      _coordinatesAddress = row['coordinatesAddress'];
+      _category = row['category'];
+      _subcategory = row['subcategory'];
+      _phoneHidden = row['phoneHidden'];
+      _autoBrand = row['autoBrand'];
+      _autoModel = row['autoModel'];
+      _autoGen = row['autoGen'];
+      _electronicsSub = row['electronicsSub'];
+      _dealType = row['dealType'];
+      _clothesType = row['clothesType'];
+      _clothesSize = row['clothesSize'];
+      _carBody = row['carBody'];
+      _carFuel = row['carFuel'];
+      _carTransmission = row['carTransmission'];
+      _carDrive = row['carDrive'];
+      _carCondition = row['carCondition'];
+      _carColor = row['carColor'];
+      _carCleared = row['carCleared'];
+      _carPts = row['carPts'];
+      _delivery.addAll(Map<String, bool>.from(row['delivery']));
+      _video = ListingVideo.fromAny(row['video']);
+      for (final photo in row['photos']) {
+        final id = photo['id'] as String;
+        _photoItems.add(_ListingDraftPhotoItem(
+            localId: 'restored-${_photoItems.length}',
+            file: File(photo['path']),
+            sourceIndex: _photoItems.length,
+            photoId: id,
+            state: id.isEmpty
+                ? _ListingDraftPhotoState.failed
+                : _ListingDraftPhotoState.uploaded));
+      }
+      if (_draftListingId.isNotEmpty) unawaited(_restorePhotos());
+    }
+    _lastDraft = jsonEncode(_snapshot());
+    _draftTimer =
+        Timer.periodic(const Duration(seconds: 2), (_) => _persistDraft());
     WidgetsBinding.instance
         .addPostFrameCallback((_) => _prefillPhoneFromProfile());
   }
@@ -561,28 +628,100 @@ class _AddListingScreenState extends State<AddListingScreen> {
     return 'Не удалось создать объявление. Попробуйте ещё раз.';
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _listingsServiceForCleanup = context.read<ListingsService>();
+  Map<String, dynamic> _snapshot() => {
+        'key': _draftKey,
+        'id': _draftListingId,
+        'delivery': _delivery,
+        'video': _video?.toMap(),
+        'photos': [
+          for (final photo in _photoItems)
+            {'path': photo.file.path, 'id': photo.photoId}
+        ],
+        'title': _title.text,
+        'city': _city.text,
+        'desc': _desc.text,
+        'price': _price.text,
+        'phone': _phone.text,
+        'oemPartNumber': _oemPartNumber.text,
+        'carYear': _carYear.text,
+        'carMileage': _carMileage.text,
+        'carEngine': _carEngine.text,
+        'carPower': _carPower.text,
+        'carOwners': _carOwners.text,
+        'carVin': _carVin.text,
+        'carNote': _carNote.text,
+        'latitude': _latitude,
+        'longitude': _longitude,
+        'coordinatesAddress': _coordinatesAddress,
+        'category': _category,
+        'subcategory': _subcategory,
+        'phoneHidden': _phoneHidden,
+        'autoBrand': _autoBrand,
+        'autoModel': _autoModel,
+        'autoGen': _autoGen,
+        'electronicsSub': _electronicsSub,
+        'dealType': _dealType,
+        'clothesType': _clothesType,
+        'clothesSize': _clothesSize,
+        'carBody': _carBody,
+        'carFuel': _carFuel,
+        'carTransmission': _carTransmission,
+        'carDrive': _carDrive,
+        'carCondition': _carCondition,
+        'carColor': _carColor,
+        'carCleared': _carCleared,
+        'carPts': _carPts,
+      };
+
+  Future<void> _restorePhotos() async {
+    final listing = await _draftService.refreshListingById(_draftListingId);
+    if (!mounted || listing == null) return;
+    if (listing.title != 'Черновик объявления') {
+      _publishedDraft = true;
+      await ListingDrafts.remove(_draftOwner, _draftKey);
+      if (mounted) Navigator.pop(context);
+      return;
+    }
+    setState(() {
+      for (final photo in listing.photoItems) {
+        _remotePhotos[photo.id] = photo.url;
+        if (_photoItems.any((item) => item.photoId == photo.id)) continue;
+        final index = photo.sortOrder;
+        if (index >= 0 &&
+            index < _photoItems.length &&
+            _photoItems[index].photoId.isEmpty) {
+          _photoItems[index] = _photoItems[index].copyWith(
+              photoId: photo.id, state: _ListingDraftPhotoState.uploaded);
+        } else {
+          _photoItems.add(_ListingDraftPhotoItem(
+              localId: 'remote-${photo.id}',
+              file: File(''),
+              photoId: photo.id,
+              sourceIndex: index,
+              state: _ListingDraftPhotoState.uploaded));
+        }
+      }
+    });
+  }
+
+  void _persistDraft() {
+    if (_publishedDraft || _draftOwner.isEmpty) return;
+    final row = _snapshot();
+    final encoded = jsonEncode(row);
+    if (encoded == _lastDraft) return;
+    _lastDraft = encoded;
+    row['expires'] =
+        DateTime.now().add(const Duration(hours: 24)).millisecondsSinceEpoch;
+    unawaited(ListingDrafts.put(_draftOwner, row));
+    if (_draftListingId.isNotEmpty) {
+      unawaited(_draftService.touchDraft(_draftListingId));
+    }
   }
 
   @override
   void dispose() {
-    if (!_publishedDraft && _draftListingId.isNotEmpty) {
-      final svc = _listingsServiceForCleanup;
-      final draftId = _draftListingId;
-      if (svc != null) {
-        unawaited(
-          svc.getListingById(draftId).then((listing) {
-            if (listing != null) {
-              return svc.deleteListing(listing: listing);
-            }
-            return null;
-          }).catchError((_) => null),
-        );
-      }
-    }
+    _draftTimer?.cancel();
+    _persistDraft();
     _title.dispose();
     _city.dispose();
     _desc.dispose();
@@ -639,8 +778,7 @@ class _AddListingScreenState extends State<AddListingScreen> {
     final remain = 10 - _photoItems.length;
     if (remain <= 0) return;
 
-    final xs = await _picker.pickMultiImage(
-    );
+    final xs = await _picker.pickMultiImage();
     if (xs.isEmpty) return;
 
     final added = <_ListingDraftPhotoItem>[];
@@ -1619,6 +1757,16 @@ class _AddListingScreenState extends State<AddListingScreen> {
   }
 
   Future<void> _save() async {
+    if (_sending || _publishedDraft) return;
+    _sending = true;
+    try {
+      await _submitDraft();
+    } finally {
+      _sending = false;
+    }
+  }
+
+  Future<void> _submitDraft() async {
     final title = _title.text.trim();
     final city = _city.text.trim();
     await _resolveCoordinates(city);
@@ -1765,6 +1913,8 @@ class _AddListingScreenState extends State<AddListingScreen> {
         longitude: _longitude,
       );
 
+      _publishedDraft = true;
+      unawaited(ListingDrafts.remove(_draftOwner, _draftKey).catchError((Object _) {}));
       if (_video != null) {
         await svc.updateListingVideo(
           listingId: _draftListingId,
@@ -1773,7 +1923,6 @@ class _AddListingScreenState extends State<AddListingScreen> {
       }
 
       if (!mounted) return;
-      _publishedDraft = true;
       Navigator.of(context).pop();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Объявление отправлено на модерацию')),
@@ -1782,7 +1931,10 @@ class _AddListingScreenState extends State<AddListingScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text(_friendlyError(e))));
+      ).showSnackBar(SnackBar(content: Text(_publishedDraft
+          ? 'Объявление отправлено на модерацию. Видео не прикрепилось.'
+          : _friendlyError(e))));
+      if (_publishedDraft) Navigator.of(context).pop();
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -2509,21 +2661,32 @@ class _AddListingScreenState extends State<AddListingScreen> {
                                 children: [
                                   ClipRRect(
                                     borderRadius: BorderRadius.circular(12),
-                                    child: kIsWeb
-                                        ? Container(
-                                            width: 110,
-                                            height: 110,
-                                            color: Colors.black12,
-                                            alignment: Alignment.center,
-                                            child: const Icon(Icons.photo,
-                                                size: 28),
-                                          )
-                                        : Image.file(
-                                            item.file,
+                                    child: _remotePhotos
+                                            .containsKey(item.photoId)
+                                        ? Image.network(
+                                            _remotePhotos[item.photoId]!,
                                             width: 110,
                                             height: 110,
                                             fit: BoxFit.cover,
-                                          ),
+                                            errorBuilder: (_, __, ___) =>
+                                                const Icon(Icons.photo))
+                                        : kIsWeb
+                                            ? Container(
+                                                width: 110,
+                                                height: 110,
+                                                color: Colors.black12,
+                                                alignment: Alignment.center,
+                                                child: const Icon(Icons.photo,
+                                                    size: 28),
+                                              )
+                                            : Image.file(
+                                                item.file,
+                                                errorBuilder: (_, __, ___) =>
+                                                    const Icon(Icons.photo),
+                                                width: 110,
+                                                height: 110,
+                                                fit: BoxFit.cover,
+                                              ),
                                   ),
                                   if (item.state ==
                                           _ListingDraftPhotoState.preparing ||

@@ -946,6 +946,19 @@ class ListingsService {
     );
   }
 
+  Future<void> touchDraft(String id) async {
+    try {
+      await _api.client
+          .post('/listings/$id/draft-touch', authorized: true, body: {});
+    } catch (_) {
+      // Local edits survive temporary loss of connectivity.
+    }
+  }
+
+  Future<void> discardDraft(String id) async {
+    await _api.client.delete('/listings/$id/draft', authorized: true);
+  }
+
   Future<CreateListingResult> createDraftListing({
     required String ownerEmail,
     required String ownerName,
