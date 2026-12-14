@@ -549,6 +549,7 @@ export class ListingsService {
       WHERE id IN (SELECT id FROM listings WHERE title=${LISTING_DRAFT_TITLE_PLACEHOLDER}
         AND description=${LISTING_DRAFT_TITLE_PLACEHOLDER} AND price=0
         AND status='PENDING' AND published_at IS NULL AND deleted_at IS NULL
+        AND created_at >= (SELECT started_at FROM listing_cleanup_start)
         AND updated_at < now() - interval '24 hours'
         AND NOT EXISTS (SELECT 1 FROM listing_photos p WHERE p.listing_id=listings.id
           AND p.created_at >= now() - interval '24 hours')
@@ -556,7 +557,7 @@ export class ListingsService {
     await this.prisma.$executeRaw`
       DELETE FROM listing_photos WHERE id IN (
         SELECT p.id FROM listing_photos p JOIN listings l ON p.listing_id=l.id
-        WHERE l.status='DELETED' AND l.deleted_at IS NOT NULL LIMIT 50)`;
+        WHERE l.status='DELETED' AND l.deleted_at >= (SELECT started_at FROM listing_cleanup_start) LIMIT 50)`;
     const files = await this.prisma.$queryRaw<{storage_key:string;bucket:string}[]>`
       UPDATE listing_file_cleanup SET retry_at=now()+interval '10 minutes'
       WHERE storage_key IN (SELECT q.storage_key FROM listing_file_cleanup q

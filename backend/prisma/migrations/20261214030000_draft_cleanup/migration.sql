@@ -1,3 +1,8 @@
+CREATE TABLE listing_cleanup_start (
+  singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+  started_at timestamp NOT NULL DEFAULT (now() AT TIME ZONE 'UTC')
+);
+INSERT INTO listing_cleanup_start DEFAULT VALUES;
 CREATE TABLE listing_file_cleanup (
   storage_key text PRIMARY KEY,
   bucket text NOT NULL,
