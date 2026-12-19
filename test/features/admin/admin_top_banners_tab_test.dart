@@ -122,12 +122,6 @@ void main() {
       ),
       findsNothing,
     );
-    final toolbar = tester.widget<AppBar>(find
-        .ancestor(
-          of: find.byType(AttaBottomNavIcon),
-          matching: find.byType(AppBar),
-        )
-        .first);
     final photo = find.descendant(
         of: find.byType(AlertDialog), matching: find.byType(MediaPreviewBox));
     for (final width in [430.0, 320.0, 390.0]) {

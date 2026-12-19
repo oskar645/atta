@@ -1,3 +1,4 @@
+import '../../advertising/ad_diagnostics.dart';
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../services/api/api_exception.dart';
@@ -136,6 +137,7 @@ class _Settings extends State<AdminAdSettings>
                       ]));
           if (restore == true) {
             saved['config'] = {
+              ...saved['config'] as Map,
               ...jsonDecode(pending) as Map,
               'external': false,
               'test': true
@@ -215,7 +217,8 @@ class _Settings extends State<AdminAdSettings>
             for (final e in {
               'house': 'Баннер ATTA',
               if (i != null) 'video': 'Видео ATTA',
-              'yandex': 'РСЯ',
+              if (i != null || config['top'] == 'yandex')
+                'yandex': i == null ? 'ATTA (старый режим)' : 'РСЯ',
               'off': 'Выкл.'
             }.entries)
               DropdownMenuItem(value: e.key, child: Text(e.value))
@@ -307,17 +310,26 @@ class _Settings extends State<AdminAdSettings>
                                                   v.round()))),
                                 ],
                                 toggle('rotate', 'Автосмена баннеров'),
+                                const Text(
+                                    'Смена баннеров ATTA и переходы между ATTA и РСЯ работают, пока блок виден. Обновление внутри РСЯ зависит от Яндекса. Потяните ленту вниз для ручного обновления. Если предыдущий запрос завершён и лимит не исчерпан, ATTA запрашивает баннер при каждом обновлении. Яндекс может вернуть тот же материал.'),
                                 toggle('video', 'Автозапуск видео'),
                                 toggle('loop', 'Повтор видео'),
                                 source('Верхний'),
                                 for (int i = 0; i < 3; i++)
                                   source('Позиция ${i + 1}', i)
                               ]),
+                              if (!draft &&
+                                  config['external'] == true &&
+                                  config['test'] == false)
+                                const Text(
+                                    'При изменении платформы или ID заново подтвердите ручную проверку. Иначе сервер приостановит показ.'),
                               section('Нативная реклама', [
                                 toggle('home', 'Главная'),
                                 toggle('category', 'Категории'),
                                 toggle('search', 'Поиск'),
                                 number('interval', 'Интервал', 5, 50),
+                                const Text(
+                                    'Интервал учитывает рекламную карточку. Лимиты экрана и сессии имеют приоритет. Бюджет запросов общий с баннером.'),
                                 number('perSession', 'За сессию', 1, 100),
                                 number('perScreen', 'На экране', 1, 2),
                                 number('requests', 'Запросов в минуту', 1, 60),
@@ -351,7 +363,6 @@ class _Settings extends State<AdminAdSettings>
                                       os == 'ios' ? 'iOS' : 'Android',
                                       config[os]),
                                   for (final slot in {
-                                    'top': 'Верхний',
                                     'carousel': 'Под категориями',
                                     'home': 'Главная',
                                     'category': 'Категории'
@@ -376,6 +387,18 @@ class _Settings extends State<AdminAdSettings>
                                     ]),
                               if (!draft)
                                 section('Статистика по дням', [AdReport(api)]),
+                              section('Медиация Яндекса', [
+                                const ListTile(
+                                  title: Text('VK Реклама'),
+                                  subtitle: Text(
+                                      'Адаптер VK не установлен. Для баннера нужны блоки VK для iOS и Android и их привязка к баннерам в РСЯ. Нативные карточки в списке поддерживаемых форматов адаптера отсутствуют.'),
+                                ),
+                                TextButton(
+                                    onPressed: () => launchUrl(Uri.parse(
+                                        'https://partner.yandex.ru/v2/inapp/app/')),
+                                    child:
+                                        const Text('Открыть приложения в РСЯ')),
+                              ]),
                               section('Безопасность рекламы', [
                                 const Text(
                                     'В кабинете РСЯ проверьте запреты на видео, казино, азартные игры, букмекеров, ставки, контент 18+, алкоголь, табак, электронные сигареты, сомнительные финансы, мошенничество и другие запрещённые темы. Для отдельного объявления добавьте домен или приложение в блокировки.'),
@@ -458,14 +481,35 @@ class _DiagnosticsState extends State<_Diagnostics> {
             final c = data['config'] as Map;
             Widget row(String title, String value) =>
                 ListTile(title: Text(title), subtitle: Text(value));
+            final local = AdDiagnostics.instance;
             return ListView(children: [
+              if (AdDiagnostics.enabled) ...[
+                FutureBuilder<String>(
+                    future: local.today(),
+                    builder: (_, totals) => row(
+                        'Яндекс · сегодня на этом iPhone',
+                        totals.data ??
+                            (totals.hasError ? 'Нет данных' : 'Загрузка…'))),
+                row('На этом телефоне',
+                    'С момента запуска приложения. Данные остаются на телефоне. Показы SDK не означают начисление дохода.'),
+                row('Баннер под категориями',
+                    '${local.banner}\nПолучено ${local.bannerLoads} · Ручных запросов ${local.manualRequests}\n${local.bannerStatus}'),
+                row('Карточки · Главная', local.home.summary),
+                row('Карточки · Категории', local.category.summary),
+              ],
               row('Конфигурация №${data['version']}',
                   data['created'] ?? 'Исходные значения'),
               row(
                   'Внешняя реклама',
-                  c['external'] == true && c['yandex'] == true
-                      ? 'Разрешена настройками'
-                      : 'Выключена'),
+                  c['external'] != true || c['yandex'] != true
+                      ? 'Выключена'
+                      : c['test'] == true
+                          ? 'Только для тестовых сборок'
+                          : data['production'] != true ||
+                                  c['reviewedAt'] == null ||
+                                  c['rollout'] == 0
+                              ? 'Показ заблокирован условиями допуска'
+                              : 'Разрешена сервером с версии сборки ${c['minBuild']}'),
               row('Режим', c['test'] == true ? 'Тестовый' : 'Обычный'),
               row('Production на сервере',
                   data['production'] == true ? 'Разрешён' : 'Запрещён'),

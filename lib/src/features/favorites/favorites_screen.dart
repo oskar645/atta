@@ -70,6 +70,33 @@ void _debugFavoritesLog(String message) {
   }());
 }
 
+Tab _favoriteListingsTab(FavoritesService service, String uid) => Tab(
+      child: Stack(
+        alignment: Alignment.center,
+        clipBehavior: Clip.none,
+        children: [
+          const Text('Объявления', maxLines: 1),
+          PositionedDirectional(
+            end: 0,
+            top: -11,
+            child: ValueListenableBuilder<int>(
+              valueListenable: service.favoriteTotal(uid),
+              builder: (_, total, __) => Text(
+                '$total',
+                key: const Key('favorites-total'),
+                textScaler: TextScaler.noScaling,
+                style: const TextStyle(
+                  fontSize: 10,
+                  height: 1,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
 class FavoritesScreen extends StatefulWidget {
   const FavoritesScreen({super.key});
 
@@ -241,7 +268,7 @@ class _FavoritesScreenState extends State<FavoritesScreen>
                 controller: _tabController,
                 isScrollable: true,
                 tabs: [
-                  const Tab(text: 'Объявления'),
+                  _favoriteListingsTab(favs, user.uid),
                   Tab(
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -338,12 +365,14 @@ class _FavoritesScreenState extends State<FavoritesScreen>
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(16),
                                 ),
+                                visualDensity:
+                                    const VisualDensity(vertical: 1.5),
                                 tileColor: Colors.transparent,
                                 leading: ClipRRect(
                                   borderRadius: BorderRadius.circular(12),
                                   child: SizedBox(
-                                    width: 56,
-                                    height: 56,
+                                    width: 62,
+                                    height: 62,
                                     child: Stack(
                                       fit: StackFit.expand,
                                       children: [
@@ -784,38 +813,59 @@ class _TimewebFavoritesScreen extends StatelessWidget {
           appBar: AppBar(
             title: const Text('Избранное'),
             actions: appBarActions,
-            bottom: TabBar(
-              controller: tabController,
-              isScrollable: false,
-              tabs: [
-                const Tab(text: 'Объявления'),
-                Tab(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Text('Поиски'),
-                        if (hasUnreadSavedSearchMatches) ...[
+            bottom: PreferredSize(
+              preferredSize: const Size.fromHeight(kTextTabBarHeight + 1),
+              child: LayoutBuilder(builder: (context, constraints) {
+                // Keep the four equal slots whenever the longest label fits at
+                // the user's text size. The counter never contributes to its width.
+                final theme = Theme.of(context);
+                final labelStyle =
+                    theme.tabBarTheme.labelStyle ?? theme.textTheme.titleSmall;
+                final longest = TextPainter(
+                  text: TextSpan(text: 'Просмотренные', style: labelStyle),
+                  textDirection: Directionality.of(context),
+                  textScaler: MediaQuery.textScalerOf(context),
+                  maxLines: 1,
+                )..layout();
+                final scrollTabs =
+                    longest.width.ceil() * 4 > constraints.maxWidth;
+                longest.dispose();
+                return TabBar(
+                  controller: tabController,
+                  isScrollable: scrollTabs,
+                  tabAlignment:
+                      scrollTabs ? TabAlignment.center : TabAlignment.fill,
+                  labelPadding:
+                      EdgeInsets.symmetric(horizontal: scrollTabs ? 10 : 0),
+                  tabs: [
+                    _favoriteListingsTab(favs, userId),
+                    Tab(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text('Поиски'),
+                          if (hasUnreadSavedSearchMatches) ...[
+                            const SizedBox(width: 6),
+                            const Icon(Icons.brightness_1,
+                                size: 8, color: Colors.red),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const Tab(text: 'Просмотренные'),
+                    Tab(
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        const Text('Подписки'),
+                        if (hasUnreadFollowedListings) ...[
                           const SizedBox(width: 6),
                           const Icon(Icons.brightness_1,
                               size: 8, color: Colors.red),
                         ],
-                      ],
+                      ]),
                     ),
-                  ),
-                ),
-                const Tab(text: 'Просмотренные'),
-                Tab(
-                    child: FittedBox(
-                        child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  const Text('Подписки'),
-                  if (hasUnreadFollowedListings) ...[
-                    const SizedBox(width: 6),
-                    const Icon(Icons.brightness_1, size: 8, color: Colors.red),
                   ],
-                ]))),
-              ],
+                );
+              }),
             ),
           ),
           body: TabBarView(
@@ -1291,12 +1341,13 @@ class _TimewebFavoriteListingsTabState
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
                     ),
+                    visualDensity: const VisualDensity(vertical: 1.5),
                     tileColor: Colors.transparent,
                     leading: ClipRRect(
                       borderRadius: BorderRadius.circular(12),
                       child: SizedBox(
-                        width: 56,
-                        height: 56,
+                        width: 62,
+                        height: 62,
                         child: Stack(
                           fit: StackFit.expand,
                           children: [
@@ -2361,36 +2412,7 @@ class _FavoritePromotionBadges extends StatelessWidget {
               ),
             ),
           ),
-        if (showBump)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(999),
-              color: const Color(0xFFEAF3FF),
-              border: Border.all(
-                color: const Color(0xFF2E6FD8).withValues(alpha: 0.24),
-              ),
-            ),
-            child: const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.arrow_upward_rounded,
-                  size: 11,
-                  color: Color(0xFF2E6FD8),
-                ),
-                SizedBox(width: 3),
-                Text(
-                  'Поднятие',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF2E6FD8),
-                  ),
-                ),
-              ],
-            ),
-          ),
+        if (showBump) const BumpBadge(withLabel: true),
       ],
     );
   }

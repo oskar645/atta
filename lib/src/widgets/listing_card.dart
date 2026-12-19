@@ -330,11 +330,8 @@ class ListingCard extends StatelessWidget {
                                       child: const Row(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
-                                          Icon(
-                                            Icons.workspace_premium_rounded,
-                                            size: 10,
-                                            color: Colors.white,
-                                          ),
+                                          VipCrown(
+                                              size: 11, color: Colors.white),
                                           SizedBox(width: 4),
                                           Text(
                                             'VIP',

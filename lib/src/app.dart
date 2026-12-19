@@ -1,3 +1,4 @@
+import 'package:atta/src/performance/feed_performance.dart';
 import 'advertising/ad_config.dart';
 import 'dart:async';
 import 'package:atta/src/services/usage_analytics_service.dart';
@@ -95,7 +96,7 @@ ThemeData buildAttaDarkTheme() {
     ),
     tooltipTheme: TooltipThemeData(
       decoration: BoxDecoration(
-          color: Color(0xFF202124),
+          color: const Color(0xFF202124),
           borderRadius: BorderRadius.circular(10),
           border: Border.all(color: Colors.white24)),
       textStyle: const TextStyle(color: Colors.white, fontSize: 14),
@@ -292,7 +293,7 @@ class AttaApp extends StatelessWidget {
                 ),
               ),
             ),
-            navigatorObservers: [attaRouteObserver],
+            navigatorObservers: [attaRouteObserver, performance],
             home: SessionPresenceBinder(
               child: AuthGate(
                 animateStartup: !kIsWeb &&

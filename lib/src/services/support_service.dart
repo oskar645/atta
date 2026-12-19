@@ -379,7 +379,6 @@ class SupportService {
 
       streamController.onCancel = () async {
         disposed = true;
-        await sub?.cancel();
         final remaining = (_messageListenerCounts[normalizedTicketId] ?? 1) - 1;
         if (remaining <= 0) {
           _messageListenerCounts.remove(normalizedTicketId);
@@ -387,6 +386,7 @@ class SupportService {
         } else {
           _messageListenerCounts[normalizedTicketId] = remaining;
         }
+        await sub?.cancel();
       };
     });
   }
@@ -977,9 +977,7 @@ class SupportService {
   int get activeMessagePollerCount => _messagePollers.length;
 
   void _publishMessages(String ticketId, List<Map<String, dynamic>> items) {
-    final normalized = items
-        .map((item) => Map<String, dynamic>.from(item))
-        .toList(growable: false);
+    final normalized = _mergeMessages(const [], items);
     _messageCache[ticketId] = normalized;
     _messageControllerFor(ticketId)
         .add(List<Map<String, dynamic>>.from(normalized));
@@ -1047,6 +1045,11 @@ class SupportService {
       'caption': normalizedText,
       'image_url': normalizedImageUrl,
       'created_at': _pickCreatedAt(map),
+      'auto_reply': map['auto_reply'] == true ||
+          (map['sender'] == 'admin' &&
+              map['sender_user_id'] == null &&
+              normalizedText.startsWith(
+                  'Здравствуйте! Мы получили ваше обращение и уже передали его модераторам.')),
       'sender': (map['sender'] ?? '').toString().trim().toLowerCase(),
     };
   }
@@ -1193,6 +1196,11 @@ class SupportService {
             DateTime.fromMillisecondsSinceEpoch(0);
         final byTime = right.compareTo(left);
         if (byTime != 0) return byTime;
+        // Newest first for the reversed list. Legacy greetings can share
+        // the transaction timestamp with the first question.
+        if ((a['auto_reply'] == true) != (b['auto_reply'] == true)) {
+          return a['auto_reply'] == true ? -1 : 1;
+        }
         return (b['id'] ?? '').toString().compareTo(
               (a['id'] ?? '').toString(),
             );

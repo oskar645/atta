@@ -18,6 +18,29 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
   });
 
+  test('legacy automatic reply is newer than question even with a smaller UUID',
+      () async {
+    final api = _FakeSupportApi(initialMessages: [
+      {
+        'id': 'z',
+        'sender': 'user',
+        'text': 'Вопрос',
+        'created_at': '2026-12-19T13:00:00Z'
+      },
+      {
+        'id': 'a',
+        'sender': 'admin',
+        'text':
+            'Здравствуйте! Мы получили ваше обращение и уже передали его модераторам. Обычно ответ приходит в ближайшее время.',
+        'created_at': '2026-12-19T13:00:00Z'
+      },
+    ]);
+    final service = SupportService(api: api);
+    await service.refreshMessages('ticket-1');
+    expect(service.peekMessages('ticket-1').map((m) => m['id']), ['a', 'z']);
+    expect(service.peekMessages('ticket-1').first['auto_reply'], true);
+  });
+
   test(
       'sendMessage keeps old support messages visible while request is in flight',
       () async {

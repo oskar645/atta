@@ -1,3 +1,4 @@
+import 'package:atta/src/performance/feed_performance.dart';
 import 'package:atta/src/widgets/atta_bottom_nav_icon.dart';
 import 'dart:async';
 import 'dart:ui' as ui;
@@ -138,6 +139,7 @@ class _MainShellState extends State<MainShell> {
 
   @override
   void dispose() {
+    performance.admin(null);
     _stopPresenceHeartbeat();
     _shellController?.removeListener(_handleExternalTabSelection);
     final presence = _presence;
@@ -319,8 +321,8 @@ class _MainShellState extends State<MainShell> {
 
     const navigationBorderRadius = BorderRadius.all(Radius.circular(28));
     final navigationGlassColor = theme.brightness == Brightness.light
-        ? const Color(0xFF5C5F65).withValues(alpha: 0.93)
-        : const Color(0xFF54575D).withValues(alpha: 0.93);
+        ? const Color(0xFF62656B).withValues(alpha: 0.93)
+        : const Color(0xFF5A5D63).withValues(alpha: 0.93);
     final navigationFill = _glassShader == null
         ? navigationGlassColor
         : Color.alphaBlend(const Color(0x187F8286), navigationGlassColor);
@@ -328,15 +330,19 @@ class _MainShellState extends State<MainShell> {
       alpha: theme.brightness == Brightness.light ? 0.24 : 0.18,
     );
     final navTheme = NavigationBarThemeData(
+      overlayColor: WidgetStateProperty.resolveWith<Color?>((states) =>
+          states.contains(WidgetState.pressed) ? Colors.transparent : null),
       backgroundColor: Colors.transparent,
       labelTextStyle: WidgetStateProperty.resolveWith<TextStyle?>((states) {
         final selected = states.contains(WidgetState.selected);
+        final size = ((MediaQuery.sizeOf(context).width - 16) / 33)
+            .clamp(8.0, 10.5)
+            .toDouble();
+        final scale = selected ? 1.03 : 1.0;
         return TextStyle(
-          fontSize: ((MediaQuery.sizeOf(context).width - 16) / 33)
-              .clamp(8.0, 10.5)
-              .toDouble(),
+          fontSize: size * scale,
           fontWeight: FontWeight.w400,
-          height: 1.2,
+          height: 1.2 / scale,
           color: selected ? Colors.white : Colors.white.withValues(alpha: 0.90),
         );
       }),
@@ -377,6 +383,12 @@ class _MainShellState extends State<MainShell> {
               stream: admin.streamIsAdmin(uid),
               builder: (context, adminSnap) {
                 final isAdmin = adminSnap.data == true;
+                performance.admin(isAdmin &&
+                        !widget.guestMode &&
+                        auth.currentUser?.isAdmin == true &&
+                        uid.isNotEmpty
+                    ? uid
+                    : null);
 
                 return StreamBuilder<bool>(
                   stream: isAdmin
@@ -507,9 +519,15 @@ class _MainShellState extends State<MainShell> {
                         'main_shell_bottom_navigation_safe_area',
                       ),
                       top: false,
-                      minimum: EdgeInsets.fromLTRB(8, 0, 8,
-                        !kIsWeb && defaultTargetPlatform == TargetPlatform.android
-                            ? MediaQuery.paddingOf(context).bottom + 8 : 8),
+                      minimum: EdgeInsets.fromLTRB(
+                          8,
+                          0,
+                          8,
+                          !kIsWeb &&
+                                  defaultTargetPlatform ==
+                                      TargetPlatform.android
+                              ? MediaQuery.paddingOf(context).bottom + 8
+                              : 8),
                       child: ClipRRect(
                         key: const Key(
                           'main_shell_bottom_navigation_surface',
@@ -558,7 +576,8 @@ class _MainShellState extends State<MainShell> {
                                 child: _SlidingGlassNavigation(
                                   bar: NavigationBar(
                                     selectedIndex: _i,
-                                    onDestinationSelected: _onDestinationSelected,
+                                    onDestinationSelected:
+                                        _onDestinationSelected,
                                     destinations: [
                                       NavigationDestination(
                                         icon: _animatedNavIcon(
@@ -733,14 +752,16 @@ class _SlidingGlassNavigation extends StatelessWidget {
                       : const Duration(milliseconds: 400),
                   curve: Curves.easeInOutSine,
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 4),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 3, vertical: 4),
                     child: RepaintBoundary(
                       child: DecoratedBox(
                         key: const ValueKey('bottom_navigation_capsule'),
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(24),
                           color: Colors.black,
-                          border: Border.all(color: const Color(0x55FFFFFF), width: 0.8),
+                          border: Border.all(
+                              color: const Color(0x55FFFFFF), width: 0.8),
                         ),
                       ),
                     ),

@@ -14,7 +14,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
 void main() {
-  testWidgets('draft appears once with saved price and photos only in actions',
+  testWidgets(
+      'draft appears once with saved price and one cover only in actions',
       (tester) async {
     SharedPreferences.setMockInitialValues({});
     await ListingDrafts.put('user-1', {
@@ -57,7 +58,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Продолжить заполнение'), findsOneWidget);
     expect(find.text('750 ₽'), findsOneWidget);
-    expect(find.byIcon(Icons.photo_outlined), findsNWidgets(2));
+    expect(find.byIcon(Icons.photo_outlined), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     SharedPreferences.setMockInitialValues({});
   });
@@ -250,6 +251,44 @@ void main() {
     await tester.tap(find.text('Архив'), warnIfMissed: false);
     await tester.pumpAndSettle();
     expect(find.text('Разместить объявление'), findsOneWidget);
+  });
+
+  testWidgets('active listings toggle between one and two columns',
+      (tester) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(320, 820));
+    final listingsService = _LongListingsService();
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<AuthService>.value(value: _FakeAuthService()),
+          Provider<FollowService>.value(value: _FakeFollowService()),
+          Provider<ListingsService>.value(value: listingsService),
+        ],
+        child: const MaterialApp(home: MyListingsScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final first = find.byKey(const ValueKey('my_listing_surface:long-0'));
+    final second = find.byKey(const ValueKey('my_listing_surface:long-1'));
+    expect(tester.getTopLeft(first).dx, tester.getTopLeft(second).dx);
+    await tester.tap(find.byTooltip('В два столбца'));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(first).dy, tester.getTopLeft(second).dy);
+    expect(tester.getTopLeft(first).dx, lessThan(tester.getTopLeft(second).dx));
+    for (final label in [
+      'Редактировать',
+      'Снять с публикации',
+      'Продать быстрее'
+    ]) {
+      expect(find.descendant(of: first, matching: find.text(label)),
+          findsOneWidget);
+    }
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byTooltip('В один столбец'));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(first).dx, tester.getTopLeft(second).dx);
   });
 
   testWidgets('create listing button hides down and shows on upward scroll',
@@ -1062,6 +1101,10 @@ class _FakeFollowService extends FollowService {
 }
 
 class _DelayedListingsService extends ListingsService {
+  @override
+  Future<List<Listing>> refreshMyListings(String uid) async =>
+      const <Listing>[];
+
   @override
   Future<List<Listing>> getMyListingsByStatuses(
     String uid, {

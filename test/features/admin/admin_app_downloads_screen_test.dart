@@ -4,35 +4,26 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('shows iOS and Android separately and opens all detail periods',
-      (tester) async {
-    await tester.pumpWidget(_app(_FakeDownloadsAdminService()));
+  testWidgets('shows separate store lifetime totals', (tester) async {
+    await tester
+        .pumpWidget(_app(_FakeDownloadsAdminService(androidTotal: 580)));
     await tester.pumpAndSettle();
 
     expect(find.text('Загрузки приложений'), findsOneWidget);
-    expect(find.byKey(const ValueKey('app-downloads-ios')), findsOneWidget);
-    expect(find.byKey(const ValueKey('app-downloads-android')), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey('app-downloads-ios')));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Загрузки — iOS'), findsOneWidget);
-    expect(find.text('Сегодня'), findsOneWidget);
-    expect(find.text('Вчера'), findsOneWidget);
-    expect(find.text('За 7 дней'), findsOneWidget);
-    expect(find.text('За 30 дней'), findsOneWidget);
-    expect(find.text('За всё время'), findsOneWidget);
-    expect(find.text('Данные за сегодня ещё не получены'), findsOneWidget);
-    expect(find.byKey(const ValueKey('app-downloads-last-updated')),
-        findsOneWidget);
+    expect(find.text('1 420'), findsOneWidget);
+    expect(find.text('580'), findsOneWidget);
+    expect(find.text('App Store Connect'), findsOneWidget);
+    expect(find.text('Google Play'), findsOneWidget);
   });
 
-  testWidgets('one store without data does not hide the other', (tester) async {
-    await tester.pumpWidget(_app(_FakeDownloadsAdminService()));
+  testWidgets('shows unavailable when Apple has no data', (tester) async {
+    await tester.pumpWidget(
+        _app(_FakeDownloadsAdminService(iosTotal: null, androidTotal: 580)));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('Последние 7 дней: 84'), findsOneWidget);
-    expect(find.text('Требуется настройка источника'), findsOneWidget);
+    expect(find.text('—'), findsOneWidget);
+    expect(find.text('580'), findsOneWidget);
+    expect(find.text('Отчёты пока недоступны'), findsOneWidget);
   });
 
   testWidgets('has no overflow on a narrow screen', (tester) async {
@@ -41,9 +32,6 @@ void main() {
     await tester.pumpWidget(_app(_FakeDownloadsAdminService()));
     await tester.pumpAndSettle();
 
-    expect(tester.takeException(), isNull);
-    await tester.tap(find.byKey(const ValueKey('app-downloads-ios')));
-    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
 }
@@ -58,6 +46,11 @@ Widget _app(AdminService service) => MaterialApp(
     );
 
 class _FakeDownloadsAdminService extends AdminService {
+  _FakeDownloadsAdminService({this.iosTotal = 1420, this.androidTotal});
+
+  final int? iosTotal;
+  final int? androidTotal;
+
   @override
   Future<Map<String, dynamic>> appDownloads(
           {bool forceRefresh = false}) async =>
@@ -70,19 +63,19 @@ class _FakeDownloadsAdminService extends AdminService {
           'yesterday': 12,
           'last7Days': 84,
           'last30Days': 310,
-          'allTime': 1420,
+          'allTime': iosTotal,
           'latestReportDate': '2026-11-04',
           'lastUpdatedAt': '2026-11-05T08:10:00.000Z',
         },
         'android': <String, dynamic>{
-          'status': 'notConfigured',
+          'status': androidTotal == null ? 'notConfigured' : 'ready',
           'metricLabel': 'Установки пользователями',
           'timeZone': 'America/Los_Angeles',
           'today': null,
           'yesterday': null,
           'last7Days': null,
           'last30Days': null,
-          'allTime': null,
+          'allTime': androidTotal,
           'latestReportDate': null,
           'lastUpdatedAt': null,
         },

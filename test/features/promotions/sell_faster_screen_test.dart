@@ -1,3 +1,4 @@
+import 'package:atta/src/widgets/listing_promotion_badges.dart';
 import 'package:atta/src/features/promotions/sell_faster_screen.dart';
 import 'package:atta/src/models/active_promotion.dart';
 import 'package:atta/src/models/listing.dart';
@@ -38,6 +39,7 @@ void main() {
     expect(find.text('Витрина ATTA'), findsOneWidget);
     expect(find.text('Поднятие'), findsOneWidget);
     expect(find.text('VIP'), findsOneWidget);
+    expect(find.byType(VipCrownTile), findsOneWidget);
     expect(find.text('200 бонусов'), findsOneWidget);
     expect(find.text('25 бонусов'), findsOneWidget);
     expect(find.text('125 бонусов'), findsOneWidget);

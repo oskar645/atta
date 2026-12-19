@@ -1,3 +1,5 @@
+import 'package:atta/src/performance/feed_performance.dart';
+import '../../advertising/ad_diagnostics.dart';
 import '../../advertising/banner_slot.dart';
 import '../../advertising/ad_config.dart';
 import '../../advertising/native_ad_card.dart';
@@ -196,6 +198,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
   int _feedRequestSerial = 0;
   int _mainFeedVipRotationOffset = 0;
   int _activeMainFeedVipRotationOffset = 0;
+  int _adRefresh = 0;
   int _bumpRotation = -1;
   late final ListingsService _bumpListings;
   late final TopBannersService _topBanners;
@@ -486,6 +489,9 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
   }
 
   Future<void> _handleRefresh() async {
+    performance.event('Главная · обновления');
+    final finish = performance.start('Обновление ленты');
+    setState(() => _adRefresh++);
     final showcaseFuture = _refreshShowcase();
     final vipFuture = _refreshVipShowcase();
     final feedAdFuture =
@@ -497,7 +503,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
       vipFuture,
       feedAdFuture,
       Future<void>.delayed(const Duration(milliseconds: 350)),
-    ]);
+    ]).whenComplete(() => finish?.call());
   }
 
   Future<void> _refreshShowcase() async {
@@ -900,6 +906,13 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
 
   @override
   Widget build(BuildContext context) {
+    performance.screen(
+        context,
+        !widget.adTabActive
+            ? null
+            : _search.isEmpty
+                ? FeedPage.home
+                : FeedPage.search);
     final favs = context.read<FavoritesService>();
     final feedAds = context.read<FeedAdsService>();
     final history = context.watch<ListingHistoryService>();
@@ -1112,7 +1125,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
                                     _category,
                                     _subcategory,
                                     _search.isNotEmpty,
-                                    _bumpRotation
+                                    _adRefresh
                                   ),
                                   items: _feedItems,
                                   ad: adSnap.data,
@@ -1449,6 +1462,7 @@ class _CategoryFeedScreenState extends State<CategoryFeedScreen> {
   String? _nextCursor;
   Object? _error;
   int _requestSerial = 0;
+  int _adRefresh = 0;
   int _bumpRotation = -1;
   late final ListingsService _bumpListings;
   late final SearchAttemptAnalytics _searchAnalytics;
@@ -1547,7 +1561,7 @@ class _CategoryFeedScreenState extends State<CategoryFeedScreen> {
     return merged;
   }
 
-  Future<void> _reload({required bool reset}) async {
+  Future<void> _reload({required bool reset, bool keepFeed = false}) async {
     final listings = context.read<ListingsService>();
     final requestId = ++_requestSerial;
     if (reset) _bumpRotation++;
@@ -1558,7 +1572,7 @@ class _CategoryFeedScreenState extends State<CategoryFeedScreen> {
         _hasMore = true;
         _nextCursor = null;
         _error = null;
-        _items = const <Listing>[];
+        if (!keepFeed) _items = const <Listing>[];
       } else {
         _isLoadingMore = true;
       }
@@ -1679,6 +1693,7 @@ class _CategoryFeedScreenState extends State<CategoryFeedScreen> {
 
   @override
   Widget build(BuildContext context) {
+    performance.screen(context, FeedPage.category);
     final favs = context.read<FavoritesService>();
     final feedAds = context.read<FeedAdsService>();
     final history = context.watch<ListingHistoryService>();
@@ -1804,7 +1819,13 @@ class _CategoryFeedScreenState extends State<CategoryFeedScreen> {
             ),
             Expanded(
               child: AttaRefreshIndicator(
-                onRefresh: () => _reload(reset: true),
+                onRefresh: () {
+                  performance.event('Категории · обновления');
+                  _adRefresh++;
+                  return _reload(
+                      reset: true,
+                      keepFeed: context.read<AdConfig?>()?.compactAds == true);
+                },
                 edgeOffset: 8,
                 child: Builder(
                   builder: (context) {
@@ -1840,7 +1861,7 @@ class _CategoryFeedScreenState extends State<CategoryFeedScreen> {
                             widget.category,
                             _subcategory,
                             _search.isNotEmpty,
-                            _bumpRotation
+                            _adRefresh
                           ),
                           items: _items,
                           ad: adSnap.data,
@@ -1919,7 +1940,22 @@ class _HomeFeedView extends StatefulWidget {
   State<_HomeFeedView> createState() => _HomeFeedViewState();
 }
 
-class _HomeFeedViewState extends State<_HomeFeedView> {
+class _HomeFeedViewState extends State<_HomeFeedView>
+    with WidgetsBindingObserver {
+  bool get _foreground =>
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!mounted) return;
+    if (!_foreground) {
+      _localNativeWake?.cancel();
+      _localNativeWake = null;
+    } else {
+      _scheduleNative(contextPolicy);
+    }
+  }
+
   final ScrollController _scrollController = ScrollController();
   final GlobalKey _adKey = GlobalKey();
   FeedAd? _displayedAd;
@@ -1939,6 +1975,7 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _displayedAd = widget.ad;
     _scrollController.addListener(_scheduleVisibilityCheck);
     _scheduleAdVisibilityCheck();
@@ -1958,6 +1995,7 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _resetNative();
     _scrollController.removeListener(_scheduleVisibilityCheck);
     _scrollController.dispose();
@@ -1966,9 +2004,13 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
 
   void _scheduleVisibilityCheck() {
     final threshold = _nextRequestAt;
-    if (threshold != null &&
-        _scrollController.hasClients &&
-        _scrollController.offset >= threshold) {
+    if (_scrollController.hasClients &&
+        _useCompactAdGrid &&
+        _pending == null &&
+        _localNativeWake?.isActive != true &&
+        ((threshold != null && _scrollController.offset >= threshold) ||
+            (threshold == null &&
+                (_scrollController.offset - _checkedAt).abs() >= 180))) {
       _nextRequestAt = null;
       _scheduleNative(contextPolicy);
     }
@@ -1980,7 +2022,7 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
   }
 
   void _scheduleAdVisibilityCheck() {
-    if (_visibilityCheckScheduled) return;
+    if (contextPolicy != null || _visibilityCheckScheduled) return;
     _visibilityCheckScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _visibilityCheckScheduled = false;
@@ -2221,7 +2263,8 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
         ),
       );
     } else if (visibleAd) {
-      slivers.add(SliverToBoxAdapter(child: _buildFeedAd()));
+      slivers.add(
+          SliverToBoxAdapter(child: RepaintBoundary(child: _buildFeedAd())));
     }
 
     if (widget.showcaseLoading) {
@@ -2308,7 +2351,9 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
   }) =>
       Padding(
         key: _adKey,
-        padding: contextPolicy?.carouselUnit != null && _houseAd == null
+        padding: contextPolicy?.carouselUnit != null &&
+                _houseAd == null &&
+                contextPolicy?.compactAds != true
             ? EdgeInsets.zero
             : inset,
         child: ConstrainedBox(
@@ -2320,7 +2365,13 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
               ? BannerSlot(
                   policy: contextPolicy!,
                   active: widget.adTabActive,
-                  key: ValueKey((widget.adContext, contextPolicy!.config)),
+                  refresh: widget.adContext?.$4 ?? 0,
+                  key: ValueKey((
+                    widget.adContext?.$1,
+                    widget.adContext?.$2,
+                    widget.adContext?.$3,
+                    contextPolicy!.carouselUnit
+                  )),
                   ad: _houseAd,
                   open: _openAd,
                   fit: compact ? BoxFit.fill : BoxFit.cover)
@@ -2364,6 +2415,10 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
 
     return CustomScrollView(
       controller: _scrollController,
+      // Build the platform view about one row before it enters the viewport.
+      cacheExtent: _useCompactAdGrid
+          ? (MediaQuery.sizeOf(context).width / 1.44 + 80).clamp(300.0, 420.0)
+          : null,
       clipBehavior: Clip.hardEdge,
       physics: const AlwaysScrollableScrollPhysics(
         parent: BouncingScrollPhysics(),
@@ -2396,32 +2451,55 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
   }
 
   final _native = <int, NativeTicket>{};
+  int _insertions = 0;
+  int _lastNativeAttempt = -1;
+  DateTime? _localLastNativeRequest;
+  Timer? _localNativeWake;
   NativeTicket? _pending;
   Object? _identity;
+  int? _refreshSeen;
+  int? _replaceAnchor;
   final _gridStart = GlobalKey();
-  int _failedPage = -1;
+  final _gridMiddle = GlobalKey();
+  final _gridTail = GlobalKey();
+  AdGridOffset? _adCorrection;
+  int _gridRowBoundary(int index, int count) =>
+      (index + (index.isOdd ? 1 : 0)).clamp(0, count);
+  double _checkedAt = 0;
   double? _nextRequestAt;
   bool _checkingNative = false;
+  bool _useCompactAdGrid = false;
   void _resetNative() {
     _pending?.release();
     _pending = null;
     for (final ticket in _native.values) {
+      if (ticket.awaitingMount) contextPolicy?.used--;
       ticket.release();
     }
     _native.clear();
-    _failedPage = -1;
+    _insertions = 0;
+    _lastNativeAttempt = -1;
+    _adCorrection = null;
+    _localLastNativeRequest = null;
+    _localNativeWake?.cancel();
+    _localNativeWake = null;
     _nextRequestAt = null;
   }
 
   void _scheduleNative(AdConfig? policy) {
     final scope = widget.adContext;
     final settings = policy?.config;
-    final width = (MediaQuery.sizeOf(context).width - 28) / 2;
+    final tuned = policy?.compactAds == true;
+    final viewportWidth = MediaQuery.sizeOf(context).width;
+    // Match the actual mobile delegate (two cells, 20pt outer + 8pt gap).
+    final width = (viewportWidth - 28) / 2;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final slot = scope?.$1 == 'Все' ? 'home' : 'category';
+    final unit = contextPolicy?.unit(slot);
     final enabled = scope != null &&
         policy != null &&
-        policy.unit(slot) != null &&
+        unit != null &&
+        !WebMarketplaceLayout.isWide(context) &&
         settings?[scope.$3
                 ? 'search'
                 : scope.$1 == 'Все'
@@ -2434,19 +2512,54 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
         width >= 150 &&
         width < 300 &&
         MediaQuery.textScalerOf(context).scale(14) <= 14;
-    final identity = (scope, settings, dark, width, enabled);
+    // Keep the grid delegate stable across empty, loading and ready slots.
+    _useCompactAdGrid = tuned && enabled;
+    final preserve = tuned;
+    final identity = (
+      preserve ? (scope?.$1, scope?.$2, scope?.$3) : scope,
+      unit,
+      dark,
+      width,
+      enabled,
+      tuned,
+      settings?['interval'],
+      settings?['perSession'],
+      settings?['perScreen'],
+    );
     if (_identity != identity) {
       _resetNative();
       _identity = identity;
+      _refreshSeen = scope?.$4;
+      _replaceAnchor = null;
+    } else if (preserve && enabled) {
+      // Never retain a stale anchor after pagination shrinks or a VIP moves.
+      for (final i in _native.keys.toList()) {
+        if (i < widget.items.length &&
+            widget.items[i].primaryActivePromotion == null) {
+          continue;
+        }
+        final stale = _native.remove(i)!;
+        if (stale.awaitingMount) policy.used--;
+        stale.release();
+        _insertions--;
+        if (_replaceAnchor == i) _replaceAnchor = null;
+        _lastNativeAttempt = _native.keys.lastOrNull ?? -1;
+      }
+      if (_refreshSeen != scope.$4) {
+        _refreshSeen = scope.$4;
+        _lastNativeAttempt = _native.keys.lastOrNull ?? -1;
+        _replaceAnchor =
+            _native.keys.where((i) => !_native[i]!.awaitingMount).firstOrNull;
+      }
     }
     if (!enabled ||
+        !_foreground ||
         !widget.adTabActive ||
         _checkingNative ||
         _pending != null ||
-        _failedPage == widget.items.length ||
         settings?['interval'] is! int ||
+        settings?['requests'] is! int ||
         settings?['perSession'] is! int ||
-        policy.used >= settings?['perSession'] ||
         widget.items.length < settings?['interval']) {
       return;
     }
@@ -2454,6 +2567,7 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       _checkingNative = false;
       if (!mounted ||
+          !_foreground ||
           identity != _identity ||
           !_scrollController.hasClients ||
           ModalRoute.of(context)?.isCurrent == false ||
@@ -2462,66 +2576,357 @@ class _HomeFeedViewState extends State<_HomeFeedView> {
       }
       final size = Size(width, width / 0.72);
       final scroll = _scrollController.position;
+      _checkedAt = scroll.pixels;
+      final stats =
+          AdDiagnostics.enabled ? AdDiagnostics.instance.slot(slot) : null;
       final rowHeight = size.height + 8;
-      double origin() {
-        final render = _gridStart.currentContext?.findRenderObject();
-        return render is RenderSliver && render.geometry != null
-            ? render.constraints.precedingScrollExtent
-            : 0;
+      final grid = _gridStart.currentContext?.findRenderObject();
+      if (grid is! RenderSliver || grid.geometry == null) return;
+      final cached = _native.keys.toList();
+      double? cellTop(int index) {
+        final translated =
+            index + cached.where((inserted) => inserted < index).length;
+        if (!tuned || widget.vipItems.isEmpty) {
+          return grid.constraints.precedingScrollExtent +
+              6 +
+              (translated ~/ 2) * rowHeight;
+        }
+        final count = widget.items.length + cached.length;
+        int boundary(int i) => _gridRowBoundary(
+            i + cached.where((slot) => slot < i).length, count);
+        final head = boundary(12), tail = boundary(52);
+        final start = translated < head
+            ? 0
+            : translated < tail
+                ? head
+                : tail;
+        final segment = start == 0
+            ? grid
+            : (start == head ? _gridMiddle : _gridTail)
+                .currentContext
+                ?.findRenderObject();
+        if (segment is! RenderSliver || segment.geometry == null) return null;
+        return segment.constraints.precedingScrollExtent +
+            (start == 0 ? 6 : 0) +
+            ((translated - start) ~/ 2) * rowHeight;
       }
 
-      int safeIndex() =>
-          2 *
-          ((scroll.pixels + scroll.viewportDimension - origin()) / rowHeight)
-              .ceil();
-      final previous = _native.keys.lastOrNull ?? -1;
-      final spacing = settings!['perScreen'] == 2 ? 2 : 1;
-      final previousInView = _native.keys.toList();
-      final minIndex = previousInView.length < spacing
-          ? 0
-          : previousInView[previousInView.length - spacing] +
-              2 * (scroll.viewportDimension / rowHeight).ceil();
-      final safe = safeIndex();
-      final positions = adPositions(
-          count: widget.items.length,
-          protected: (i) => widget.items[i].primaryActivePromotion != null,
-          firstSafe: safe > minIndex ? safe : minIndex,
-          previous: previous,
-          interval: settings['interval']);
-      if (positions.isEmpty) return;
-      final index = positions.single;
-      final threshold = origin() +
-          ((index + _native.length) ~/ 2) * rowHeight -
-          2 * scroll.viewportDimension;
-      if (threshold > scroll.pixels) {
-        _nextRequestAt = threshold;
+      _nextRequestAt = null;
+      void watchAt(double pixels) {
+        final next = _nextRequestAt;
+        if (pixels > scroll.pixels && (next == null || pixels < next)) {
+          _nextRequestAt = pixels;
+        }
+      }
+
+      // Release a pair well above the viewport, even if neither card was
+      // mounted during a fast scroll. Otherwise both SDK staging entries can
+      // stay occupied while Flutter (with only two tickets) never trims.
+      // Keep mounted cards at their original indices for this feed.
+      final pinCards = tuned;
+      if (tuned &&
+          cached.length >= 2 &&
+          (!pinCards ||
+              cached.take(2).every((i) => _native[i]!.awaitingMount))) {
+        final second = cellTop(cached[1]);
+        if (second != null) {
+          final evictionAt = second + scroll.viewportDimension + rowHeight;
+          if (scroll.pixels >= evictionAt) {
+            setState(() {
+              for (final index in cached.take(2)) {
+                final stale = _native.remove(index);
+                if (stale?.awaitingMount == true) policy.used--;
+                stale?.release();
+              }
+              _adCorrection = AdGridOffset(-rowHeight);
+            });
+            if (NativeTicket.diagnostics) {
+              debugPrint('ATTA native $slot: released two offscreen cards');
+            }
+            return;
+          }
+          watchAt(evictionAt);
+        }
+      }
+      if (policy.used >= settings!['perSession']) {
+        stats?.status =
+            'Лимит сессии · ${policy.used} из ${settings['perSession']}';
         return;
       }
+      if (nativeCacheAtCapacity(
+        retained: cached.length,
+        maxRetained: pinCards ? 10 : 4,
+        awaitingMount:
+            _native.values.where((ticket) => ticket.awaitingMount).length,
+      )) {
+        stats?.status = 'Буфер занят · ${cached.length} карточки';
+        return;
+      }
+
+      final lookAhead = scroll.viewportDimension + 5 * rowHeight;
+      double visibleBottom() => scroll.pixels + scroll.viewportDimension;
+      final spacing = policy.screenLimit;
+      final prior = cached.length < spacing
+          ? null
+          : cellTop(cached[cached.length - spacing]);
+      final lastAttemptBeforeRequest = _lastNativeAttempt;
+      int? nextPosition() {
+        // Iterate only forward through the fixed schedule; skipped positions
+        // never cause an immediate retry or reset the pagination counter.
+        var after = lastAttemptBeforeRequest;
+        while (true) {
+          final candidate = adPositions(
+            count: widget.items.length,
+            protected: (i) {
+              if (widget.items[i].primaryActivePromotion != null) return true;
+              final top = cellTop(i);
+              return prior != null &&
+                  top != null &&
+                  top - prior < scroll.viewportDimension + size.height;
+            },
+            inserted: _insertions,
+            previous: after,
+            interval: settings['interval'],
+          ).firstOrNull;
+          if (candidate == null) return null;
+          final top = cellTop(candidate);
+          if (top == null) return null;
+          if (canInsertNative(
+              top: top,
+              bottom: visibleBottom(),
+              atStart: scroll.pixels <= scroll.minScrollExtent &&
+                  !scroll.isScrollingNotifier.value,
+              first: _insertions == 0)) {
+            return candidate;
+          }
+          after = candidate;
+        }
+      }
+
+      final swap = _replaceAnchor;
+      if (swap != null &&
+          (cellTop(swap) ?? double.infinity) >= visibleBottom()) {
+        _replaceAnchor = null;
+        _scheduleNative(policy);
+        return;
+      }
+      final previous = _native[swap];
+      final index = swap ?? nextPosition();
+      if (index == null) {
+        stats?.status = 'Ожидание доступного места или следующей страницы';
+        return;
+      }
+      final position = index + cached.where((i) => i < index).length + 1;
+      stats?.status = 'Следующая позиция · $position';
+      final top = cellTop(index)!;
+      final threshold = top - lookAhead;
+      if (threshold > scroll.pixels) {
+        watchAt(threshold);
+        return;
+      }
+      final last = _localLastNativeRequest;
+      final now = DateTime.now();
+      final afterSuccess = _lastNativeAttempt == cached.lastOrNull;
+      final pacing = tuned && afterSuccess
+          ? const Duration(seconds: 2)
+          : Duration(
+              milliseconds:
+                  (60000 / (settings['requests'] as int).clamp(1, 60)).ceil());
+      final wait = last == null ? Duration.zero : pacing - now.difference(last);
+      final delay = policy.nativeInFlight ? const Duration(seconds: 2) : wait;
+      if (delay > Duration.zero) {
+        if (_localNativeWake?.isActive != true) {
+          _localNativeWake = Timer(delay, () {
+            if (mounted && _identity == identity) _scheduleNative(policy);
+          });
+        }
+        return;
+      }
+      final budgetWait = policy.nativeWait;
+      if (budgetWait > Duration.zero) {
+        stats?.status =
+            'Общий минутный лимит · пауза до ${budgetWait.inSeconds + 1} с';
+        if (_localNativeWake?.isActive != true) {
+          _localNativeWake = Timer(budgetWait, () {
+            if (mounted && _identity == identity) _scheduleNative(policy);
+          });
+        }
+        return;
+      }
+      stats?.status = 'Запрос для позиции $position';
+      if (swap == null) {
+        _lastNativeAttempt = index;
+      } else {
+        _replaceAnchor = null;
+      }
+      _localLastNativeRequest = now;
+      policy.nativeInFlight = true;
       final ticket = NativeTicket();
       _pending = ticket;
-      final loaded = await ticket.prepare(policy, size, dark, slot);
+      bool loaded;
+      try {
+        loaded = await ticket.prepare(policy, size, dark, slot);
+      } finally {
+        policy.nativeInFlight = false;
+      }
       if (!mounted || ticket.released) return;
       _pending = null;
+      if (!loaded && swap != null && identical(_native[swap], previous)) {
+        stats?.retained++;
+        if (stats != null) AdDiagnostics.instance.snapshot();
+      }
       if (!loaded ||
-          policy.unit(slot) == null ||
+          !_foreground ||
+          identity != _identity ||
+          policy.unit(slot) != unit ||
           !widget.adTabActive ||
           !_scrollController.hasClients ||
           _scrollController.position != scroll ||
           ModalRoute.of(context)?.isCurrent == false ||
-          index >= widget.items.length ||
-          index < safeIndex() ||
-          widget.items[index].primaryActivePromotion != null ||
           policy.used >= settings['perSession']) {
         ticket.release();
-        _failedPage = widget.items.length;
+        if (identity == _identity) _scheduleNative(policy);
         return;
       }
+      if (swap != null) {
+        if (previous == null ||
+            !identical(_native[swap], previous) ||
+            scroll.isScrollingNotifier.value ||
+            scroll.pixels > scroll.minScrollExtent + 1 ||
+            swap >= widget.items.length ||
+            widget.items[swap].primaryActivePromotion != null) {
+          ticket.release();
+          _scheduleNative(policy);
+          return;
+        }
+        // A fully prepared replacement takes the same cell in one rebuild.
+        stats?.replaced++;
+        previous.release();
+      }
+      // A late response can still use the next nearby safe, offscreen slot.
+      final target = swap ?? nextPosition();
+      if (target == null ||
+          (swap == null &&
+              cellTop(target)! - lookAhead > scroll.pixels + 3 * rowHeight)) {
+        performance.event('Карточки · опоздали');
+        stats?.late++;
+        ticket.release();
+        if (NativeTicket.diagnostics) {
+          debugPrint('ATTA native $slot: loaded; no safe near insertion');
+        }
+        if (identity == _identity) _scheduleNative(policy);
+        return;
+      }
+      if (NativeTicket.diagnostics) {
+        debugPrint(
+            'ATTA native $slot: inserted at ${target + cached.length + 1}');
+      }
+      stats?.inserted++;
+      if (swap == null) {
+        _lastNativeAttempt = target;
+        _insertions++;
+      }
       policy.used++;
-      setState(() => _native[index] = ticket);
+      ticket.onUnavailable(() {
+        if (!mounted || !identical(_native[target], ticket)) return;
+        if (ticket.awaitingMount) policy.used--;
+        ticket.release();
+        setState(() => _native.remove(target));
+      });
+      performance.event(
+          swap == null ? 'Карточки · вставки' : 'Карточки · замены',
+          mark: 'карточка');
+      setState(() => _native[target] = ticket);
     });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  List<Widget> _buildLocalAdGrid(List<Listing> vipItems) {
+    final slots = _native.keys
+        .where((i) => i >= 0 && i < widget.items.length)
+        .toList()
+      ..sort();
+    final displaySlots = <int, NativeTicket>{
+      for (var i = 0; i < slots.length; i++) slots[i] + i: _native[slots[i]]!,
+    };
+    final count = widget.items.length + slots.length;
+    int boundary(int original) {
+      final inserted = slots.where((i) => i < original).length;
+      final translated = original + inserted;
+      return _gridRowBoundary(translated, count);
+    }
+
+    Widget grid(int start, int end, GlobalKey segment, {bool first = false}) {
+      return SliverPadding(
+        key: segment,
+        padding: EdgeInsets.fromLTRB(10, first ? 6 : 0, 10, 10),
+        sliver: SliverGrid(
+          gridDelegate: _gridDelegate,
+          delegate: SliverChildBuilderDelegate(
+            (context, local) {
+              final displayIndex = start + local;
+              final ticket = displaySlots[displayIndex];
+              if (ticket != null) {
+                return NativeAdCard(
+                  key: ValueKey(ticket.id),
+                  ticket: ticket,
+                  localTuning: true,
+                  onMount: () => _scheduleNative(contextPolicy),
+                );
+              }
+              final ordinary = displayIndex -
+                  displaySlots.keys.where((i) => i < displayIndex).length;
+              return _buildCard(context, widget.items[ordinary]);
+            },
+            childCount: end - start,
+            findChildIndexCallback: (key) {
+              if (key is! ValueKey<String>) return null;
+              for (final entry in displaySlots.entries) {
+                if (entry.value.id == key.value &&
+                    entry.key >= start &&
+                    entry.key < end) {
+                  return entry.key - start;
+                }
+              }
+              const prefix = 'home_listing:';
+              if (!key.value.startsWith(prefix)) return null;
+              final id = key.value.substring(prefix.length);
+              final i = widget.items.indexWhere((item) => item.id == id);
+              if (i < 0) return null;
+              final displayIndex = i + slots.where((slot) => slot <= i).length;
+              return displayIndex >= start && displayIndex < end
+                  ? displayIndex - start
+                  : null;
+            },
+          ),
+        ),
+      );
+    }
+
+    final correction = AdGridScrollCorrection(
+      offset: _adCorrection,
+    );
+    if (vipItems.isEmpty) {
+      return [correction, grid(0, count, _gridStart, first: true)];
+    }
+    final head = boundary(12);
+    final second = boundary(52);
+    return [
+      correction,
+      grid(0, head, _gridStart, first: true),
+      _buildVipShowcaseSliver(vipItems),
+      if (head < second) grid(head, second, _gridMiddle),
+      if (widget.items.length >= 52)
+        _buildVipShowcaseSliver(vipItems,
+            keyPrefix: 'home_vip_showcase_secondary'),
+      if (second < count) grid(second, count, _gridTail),
+    ];
   }
 
   List<Widget> _buildListingSlivers(List<Listing> vipItems) {
+    if (_useCompactAdGrid) {
+      return _buildLocalAdGrid(vipItems);
+    }
     final gridDelegate = WebMarketplaceLayout.isWide(context)
         ? SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: WebMarketplaceLayout.homeColumns(context),
@@ -3044,25 +3449,12 @@ class _VipShowcaseSectionState extends State<_VipShowcaseSection> {
                       Expanded(
                         child: Row(
                           children: [
-                            Container(
+                            VipCrownTile(
                               key: ValueKey(_key(
                                 'home_vip_showcase_icon_surface',
                                 'icon_surface',
                               )),
-                              width: 30,
-                              height: 30,
-                              decoration: BoxDecoration(
-                                color: controlSurface,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color: vipBlue.withValues(alpha: 0.20),
-                                ),
-                              ),
-                              child: const Icon(
-                                Icons.workspace_premium_rounded,
-                                size: 18,
-                                color: vipBlue,
-                              ),
+                              size: 30,
                             ),
                             const SizedBox(width: 8),
                             Flexible(
@@ -3886,6 +4278,7 @@ class _FilteredListingsScreenState extends State<_FilteredListingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    performance.screen(context, FeedPage.search);
     final favs = context.read<FavoritesService>();
     final feedAds = context.read<FeedAdsService>();
     final history = context.watch<ListingHistoryService>();
@@ -4024,7 +4417,10 @@ class _FilteredListingsScreenState extends State<_FilteredListingsScreen> {
             ),
             Expanded(
               child: AttaRefreshIndicator(
-                onRefresh: () => _reload(reset: true),
+                onRefresh: () {
+                  performance.event('Поиск · обновления');
+                  return _reload(reset: true);
+                },
                 child: Builder(
                   builder: (context) {
                     if (_isInitialLoading && _items.isEmpty) {

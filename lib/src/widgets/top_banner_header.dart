@@ -1,3 +1,4 @@
+import 'package:atta/src/performance/feed_performance.dart';
 import 'package:flutter/foundation.dart' show kReleaseMode;
 import '../advertising/banner_slot.dart';
 import 'dart:async';
@@ -29,6 +30,7 @@ const _topBannerBottomRadius = BorderRadius.only(
 
 class _State extends State<TopBannerHeaderBackground> {
   bool shown = false;
+  VoidCallback? ready;
 
   @override
   void initState() {
@@ -47,6 +49,9 @@ class _State extends State<TopBannerHeaderBackground> {
 
   void _markVisibleAfterFrame() {
     final banner = widget.banner;
+    ready = banner == null
+        ? null
+        : performance.start('Шапка · первый кадр изображения');
     if (banner == null || shown || widget.active != null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || shown || widget.banner?.id != banner.id) return;
@@ -91,15 +96,24 @@ class _State extends State<TopBannerHeaderBackground> {
                   CachedNetworkImageProvider(imageUrl),
               frameBuilder: widget.active == null
                   ? null
-                  : (context, child, frame, sync) => frame == null
-                      ? child
-                      : VisibleImpression(
-                          key: ValueKey(b.id),
-                          active: kReleaseMode &&
-                              widget.active! &&
-                              ModalRoute.isCurrentOf(context) != false,
-                          onSeen: () => unawaited(widget.service.impression(b)),
-                          child: child),
+                  : (context, child, frame, sync) {
+                      if (frame != null && ready != null) {
+                        ready?.call();
+                        ready = null;
+                        performance.event('Шапка · изображение готово',
+                            mark: 'шапка');
+                      }
+                      return frame == null
+                          ? child
+                          : VisibleImpression(
+                              key: ValueKey(b.id),
+                              active: kReleaseMode &&
+                                  widget.active! &&
+                                  ModalRoute.isCurrentOf(context) != false,
+                              onSeen: () =>
+                                  unawaited(widget.service.impression(b)),
+                              child: child);
+                    },
               fit: BoxFit.cover,
               alignment: Alignment(0, b.imageAlignmentY),
               errorBuilder: (_, __, ___) => ColoredBox(

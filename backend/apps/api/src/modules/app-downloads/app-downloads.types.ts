@@ -28,6 +28,7 @@ export type AppDownloadPlatformSnapshot = {
   last7Days: number | null;
   last30Days: number | null;
   allTime: number | null;
+  earliestReportDate?: string | null;
   latestReportDate: string | null;
   lastUpdatedAt: string | null;
 };

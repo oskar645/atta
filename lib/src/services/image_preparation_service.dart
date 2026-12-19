@@ -98,8 +98,9 @@ class ImagePreparationService {
             try {
               final png =
                   await frame.image.toByteData(format: ui.ImageByteFormat.png);
-              if (png == null)
+              if (png == null) {
                 throw const ApiException('Не удалось обработать фото.');
+              }
               bytes =
                   png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes);
               name = 'listing.png';

@@ -134,6 +134,7 @@ class _MyListingsScreenState extends State<MyListingsScreen>
   ];
 
   late final TabController _tab;
+  bool _compactActive = false;
   StreamSubscription<void>? _countsRefreshSub;
   List<Map<String, dynamic>> _drafts = [];
   Timer? _draftTimer;
@@ -181,12 +182,13 @@ class _MyListingsScreenState extends State<MyListingsScreen>
         .difference(DateTime.now());
     final local = row['photos'] as List;
     final photos = server?.photoItems ?? const <ListingPhotoItem>[];
-    final count = photos.length > local.length ? photos.length : local.length;
-    Widget photo(int index) {
-      final item = index < local.length ? local[index] as Map : null;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    Widget cover() {
+      final item = local.firstOrNull as Map?;
       final path = item?['path'] as String? ?? '';
       final remote = photos.where((p) => p.id == item?['id']).firstOrNull ??
-          (index < photos.length ? photos[index] : null);
+          photos.firstOrNull;
       if (remote != null && remote.url.isNotEmpty) {
         return MediaPreviewBox(
             imageUrl: remote.url, categoryHint: 'listings', borderRadius: 10);
@@ -205,57 +207,77 @@ class _MyListingsScreenState extends State<MyListingsScreen>
           MaterialPageRoute(builder: (_) => AddListingScreen(draft: row)));
     }
 
-    return Card(
+    final radius = BorderRadius.circular(16);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+          borderRadius: radius, boxShadow: _myListingCardShadows(context)),
+      child: Material(
         key: ValueKey("draft-${row['key']}"),
-        margin: EdgeInsets.zero,
+        color: theme.brightness == Brightness.light
+            ? Colors.white
+            : colors.surface,
+        borderRadius: radius,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-            onTap: resume,
-            child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(children: [
-                        Expanded(
-                            child: Text(
-                                'Черновик · осталось ${left.inHours} ч ${left.inMinutes % 60} мин',
-                                style: Theme.of(context).textTheme.bodySmall)),
-                        IconButton(
-                            tooltip: 'Удалить черновик',
-                            icon: const Icon(Icons.delete_outline),
-                            onPressed: () => _discard(row)),
-                      ]),
-                      if (count > 0)
-                        SizedBox(
-                            height: 69,
-                            child: ListView.separated(
-                                scrollDirection: Axis.horizontal,
-                                itemCount: count,
-                                separatorBuilder: (_, __) =>
-                                    const SizedBox(width: 6),
-                                itemBuilder: (_, index) => ClipRRect(
-                                    borderRadius: BorderRadius.circular(10),
-                                    child: SizedBox(
-                                        width: 92, child: photo(index))))),
-                      if (title.isNotEmpty)
-                        Padding(
-                            padding: const EdgeInsets.only(top: 8),
-                            child: Text(title,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style:
-                                    Theme.of(context).textTheme.titleMedium)),
-                      if (price > 0)
-                        Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: Text('${formatPrice(price)} ₽',
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.bold))),
-                      TextButton(
-                          onPressed: resume,
-                          child: const Text('Продолжить заполнение')),
-                    ]))));
+          onTap: resume,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+            child: Column(children: [
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: SizedBox(
+                        width: 92,
+                        height: 69,
+                        child: ColoredBox(
+                            color: colors.surfaceContainerHighest,
+                            child: cover()))),
+                const SizedBox(width: 12),
+                Expanded(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                      Text('Черновик',
+                          style: TextStyle(
+                              color: theme.brightness == Brightness.dark
+                                  ? Colors.blue.shade200
+                                  : Colors.blue.shade800,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700)),
+                      if (title.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(title,
+                            maxLines: 2, overflow: TextOverflow.ellipsis),
+                      ],
+                      if (price > 0) ...[
+                        const SizedBox(height: 6),
+                        Text('${formatPrice(price)} ₽',
+                            style:
+                                const TextStyle(fontWeight: FontWeight.w700)),
+                      ],
+                      const SizedBox(height: 6),
+                      Text(
+                          'Осталось ${left.inHours} ч ${left.inMinutes % 60} мин',
+                          style: theme.textTheme.bodySmall
+                              ?.copyWith(color: colors.onSurfaceVariant)),
+                    ])),
+              ]),
+              const SizedBox(height: 4),
+              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                Flexible(
+                    child: TextButton(
+                        onPressed: resume,
+                        child: const Text('Продолжить заполнение'))),
+                IconButton(
+                    tooltip: 'Удалить черновик',
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () => _discard(row)),
+              ]),
+            ]),
+          ),
+        ),
+      ),
+    );
   }
 
   Map<int, int> _tabCounts = const <int, int>{};
@@ -402,7 +424,8 @@ class _MyListingsScreenState extends State<MyListingsScreen>
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Мои объявления'),
+        title: const FittedBox(
+            fit: BoxFit.scaleDown, child: Text('Мои объявления')),
         bottom: TabBar(
           controller: _tab,
           isScrollable: false,
@@ -423,6 +446,23 @@ class _MyListingsScreenState extends State<MyListingsScreen>
               .toList(),
         ),
         actions: [
+          if (!WebMarketplaceLayout.isWide(context))
+            ListenableBuilder(
+              listenable: _tab,
+              builder: (_, __) => _tab.index != 0
+                  ? const SizedBox.shrink()
+                  : IconButton(
+                      key: const Key('my-listings-layout'),
+                      iconSize: 21,
+                      icon: Icon(_compactActive
+                          ? Icons.view_agenda_outlined
+                          : Icons.grid_view_rounded),
+                      tooltip:
+                          _compactActive ? 'В один столбец' : 'В два столбца',
+                      onPressed: () =>
+                          setState(() => _compactActive = !_compactActive),
+                    ),
+            ),
           IconButton(
             icon: const Icon(Icons.favorite_border),
             tooltip: 'Избранное',
@@ -443,6 +483,7 @@ class _MyListingsScreenState extends State<MyListingsScreen>
                 .map(
                   (entry) => ApiConfig.useTimewebBackend
                       ? _TimewebMyListingsTab(
+                          compact: entry.key == 0 && _compactActive,
                           draftCards: entry.key == 1 ? cards : const [],
                           userId: uid,
                           statuses: entry.value.statuses,
@@ -460,6 +501,7 @@ class _MyListingsScreenState extends State<MyListingsScreen>
                                   widget.initialTabIndex == entry.key,
                         )
                       : _ListingsTab(
+                          compact: entry.key == 0 && _compactActive,
                           stream: svc.streamMyListingsByStatuses(
                             uid,
                             statuses: entry.value.statuses,
@@ -515,11 +557,13 @@ class _TabLabel extends StatelessWidget {
 class _ListingActionButton extends StatelessWidget {
   const _ListingActionButton({
     required this.label,
+    required this.compact,
     required this.onPressed,
     this.icon,
   });
 
   final String label;
+  final bool compact;
   final VoidCallback? onPressed;
   final IconData? icon;
 
@@ -541,8 +585,10 @@ class _ListingActionButton extends StatelessWidget {
                 ? Colors.white
                 : theme.colorScheme.surfaceContainerHighest,
             side: BorderSide.none,
-            minimumSize: const Size(0, 46),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+            minimumSize: Size(0, compact ? 38 : 46),
+            visualDensity: compact ? VisualDensity.compact : null,
+            padding: EdgeInsets.symmetric(
+                horizontal: compact ? 4 : 10, vertical: compact ? 6 : 10),
           ),
           child: FittedBox(
             fit: BoxFit.scaleDown,
@@ -551,14 +597,14 @@ class _ListingActionButton extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (icon != null) ...[
-                  Icon(icon, size: 20),
+                  Icon(icon, size: compact ? 15 : 20),
                   const SizedBox(width: 6),
                 ],
                 Text(
                   label,
                   maxLines: 1,
                   softWrap: false,
-                  style: const TextStyle(fontSize: 13),
+                  style: TextStyle(fontSize: compact ? 12 : 13),
                 ),
               ],
             ),
@@ -572,11 +618,13 @@ class _ListingActionButton extends StatelessWidget {
 class _AsyncListingActionButton extends StatefulWidget {
   const _AsyncListingActionButton({
     required this.label,
+    required this.compact,
     required this.onPressed,
     this.icon,
   });
 
   final String label;
+  final bool compact;
   final Future<void> Function()? onPressed;
   final IconData? icon;
 
@@ -602,6 +650,7 @@ class _AsyncListingActionButtonState extends State<_AsyncListingActionButton> {
   Widget build(BuildContext context) {
     return _ListingActionButton(
       label: widget.label,
+      compact: widget.compact,
       icon: widget.icon,
       onPressed: widget.onPressed == null || _running ? null : _run,
     );
@@ -622,7 +671,9 @@ class _MyListingsTabConfig {
 
 class _TimewebMyListingsTab extends StatefulWidget {
   final List<Widget> draftCards;
+  final bool compact;
   const _TimewebMyListingsTab({
+    required this.compact,
     required this.draftCards,
     required this.userId,
     required this.statuses,
@@ -1060,39 +1111,6 @@ class _TimewebMyListingsTabState extends State<_TimewebMyListingsTab>
           );
         }
 
-        if (_errorText != null && (items.isNotEmpty || drafts.isNotEmpty)) {
-          return AttaRefreshIndicator(
-            onRefresh: _refresh,
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: EdgeInsets.fromLTRB(
-                12,
-                12,
-                12,
-                12 + widget.bottomPadding,
-              ),
-              children: [
-                ...drafts,
-                ...items.map((item) => Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: _MyListingTile(
-                        listing: item,
-                        showFavoriteCount: widget.statuses.length == 1 &&
-                            widget.statuses.contains('approved'),
-                      ),
-                    )),
-                Text(
-                  _errorText!,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.error,
-                  ),
-                ),
-              ],
-            ),
-          );
-        }
-
         if (_loadedOnce && items.isEmpty && drafts.isEmpty && !_hasMore) {
           return AttaRefreshIndicator(
             onRefresh: _refresh,
@@ -1107,9 +1125,11 @@ class _TimewebMyListingsTabState extends State<_TimewebMyListingsTab>
           );
         }
 
-        final columns = WebMarketplaceLayout.isWide(context) ? 2 : 1;
+        final columns =
+            widget.compact || WebMarketplaceLayout.isWide(context) ? 2 : 1;
         final rowCount = (items.length + columns - 1) ~/ columns;
         Widget listingTile(int index) => _MyListingTile(
+              compact: widget.compact,
               listing: items[index],
               showFavoriteCount: items[index].normalizedStatus == 'approved',
             );
@@ -1127,19 +1147,28 @@ class _TimewebMyListingsTabState extends State<_TimewebMyListingsTab>
                 12,
                 12 + widget.bottomPadding,
               ),
-              itemCount: drafts.length + rowCount + (_isLoadingMore ? 1 : 0),
+              itemCount: drafts.length +
+                  rowCount +
+                  (_isLoadingMore || _errorText != null ? 1 : 0),
               separatorBuilder: (_, __) => const SizedBox(height: 10),
               itemBuilder: (_, index) {
                 if (index < drafts.length) return drafts[index];
                 final row = index - drafts.length;
-                if (row >= rowCount) return const _LoadMoreFooter();
+                if (row >= rowCount) {
+                  return _errorText == null
+                      ? const _LoadMoreFooter()
+                      : Text(_errorText!,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                              color: Theme.of(context).colorScheme.error));
+                }
                 final first = row * columns;
                 if (columns == 1) return listingTile(first);
                 return Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(child: listingTile(first)),
-                    const SizedBox(width: 16),
+                    SizedBox(width: widget.compact ? 10 : 16),
                     Expanded(
                       child: first + 1 < items.length
                           ? listingTile(first + 1)
@@ -1231,7 +1260,9 @@ class _ListingsTab extends StatelessWidget {
   final Stream<List<Listing>> stream;
   final double bottomPadding;
   final bool Function(ScrollNotification notification) onScrollNotification;
+  final bool compact;
   const _ListingsTab({
+    required this.compact,
     required this.stream,
     required this.bottomPadding,
     required this.onScrollNotification,
@@ -1259,16 +1290,30 @@ class _ListingsTab extends StatelessWidget {
         if (items.isEmpty) {
           return const Center(child: Text('Пока нет объявлений'));
         }
+        Widget tile(int i) => _MyListingTile(
+              compact: compact,
+              listing: items[i],
+              showFavoriteCount: items[i].normalizedStatus == 'approved',
+            );
         return NotificationListener<ScrollNotification>(
           onNotification: onScrollNotification,
           child: ListView.separated(
             padding: EdgeInsets.fromLTRB(12, 12, 12, 12 + bottomPadding),
-            itemCount: items.length,
+            itemCount: compact ? (items.length + 1) ~/ 2 : items.length,
             separatorBuilder: (_, __) => const SizedBox(height: 10),
-            itemBuilder: (_, i) => _MyListingTile(
-              listing: items[i],
-              showFavoriteCount: items[i].normalizedStatus == 'approved',
-            ),
+            itemBuilder: (_, i) => !compact
+                ? tile(i)
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: tile(2 * i)),
+                      const SizedBox(width: 10),
+                      Expanded(
+                          child: 2 * i + 1 < items.length
+                              ? tile(2 * i + 1)
+                              : const SizedBox.shrink()),
+                    ],
+                  ),
           ),
         );
       },
@@ -1313,9 +1358,11 @@ class _AsyncStateView extends StatelessWidget {
 
 class _MyListingTile extends StatelessWidget {
   final Listing listing;
+  final bool compact;
   final bool showFavoriteCount;
   const _MyListingTile({
     required this.listing,
+    required this.compact,
     this.showFavoriteCount = false,
   });
 
@@ -1346,6 +1393,12 @@ class _MyListingTile extends StatelessWidget {
       'canOwnerResubmit=${listing.canOwnerResubmit}',
     );
 
+    Widget layout({required List<Widget> children}) => compact
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch, children: children)
+        : Row(crossAxisAlignment: CrossAxisAlignment.start, children: children);
+    Widget fill({required Widget child}) =>
+        compact ? child : Expanded(child: child);
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(16),
@@ -1378,17 +1431,16 @@ class _MyListingTile extends StatelessWidget {
           },
           borderRadius: BorderRadius.circular(16),
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: EdgeInsets.all(compact ? 8 : 12),
             child: Column(
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                layout(
                   children: [
                     ClipRRect(
                       borderRadius: BorderRadius.circular(12),
                       child: SizedBox(
-                        width: 92,
-                        height: 69,
+                        width: compact ? double.infinity : 92,
+                        height: compact ? 92 : 69,
                         child: Stack(
                           fit: StackFit.expand,
                           children: [
@@ -1396,14 +1448,14 @@ class _MyListingTile extends StatelessWidget {
                                 ? MediaPreviewBox(
                                     imageUrl: photo!,
                                     categoryHint: 'listings',
-                                    width: 92,
-                                    height: 69,
+                                    width: compact ? double.infinity : 92,
+                                    height: compact ? 92 : 69,
                                     borderRadius: 12,
                                     listingLoadingPlaceholder: true,
                                   )
                                 : Container(
-                                    width: 92,
-                                    height: 69,
+                                    width: compact ? double.infinity : 92,
+                                    height: compact ? 92 : 69,
                                     color: Theme.of(context)
                                         .colorScheme
                                         .surfaceContainerHighest,
@@ -1418,17 +1470,30 @@ class _MyListingTile extends StatelessWidget {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
+                    compact
+                        ? const SizedBox(height: 6)
+                        : const SizedBox(width: 12),
+                    fill(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            listing.title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          const SizedBox(height: 6),
+                          SizedBox(
+                              height: compact
+                                  ? MediaQuery.textScalerOf(context).scale(13) *
+                                      2.4
+                                  : null,
+                              child: Text(
+                                listing.title,
+                                style: compact
+                                    ? const TextStyle(
+                                        fontSize: 13,
+                                        height: 1.15,
+                                        fontWeight: FontWeight.w600)
+                                    : null,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              )),
+                          SizedBox(height: compact ? 3 : 6),
                           Align(
                             alignment: Alignment.centerLeft,
                             child: normalizedStatus == 'approved'
@@ -1439,7 +1504,7 @@ class _MyListingTile extends StatelessWidget {
                                     statusPresentation.label,
                                     style: TextStyle(
                                       color: statusPresentation.foreground,
-                                      fontSize: 12,
+                                      fontSize: compact ? 11 : 12,
                                       fontWeight: FontWeight.w700,
                                     ),
                                   )
@@ -1459,72 +1524,87 @@ class _MyListingTile extends StatelessWidget {
                                       statusPresentation.label,
                                       style: TextStyle(
                                         color: statusPresentation.foreground,
-                                        fontSize: 12,
+                                        fontSize: compact ? 11 : 12,
                                         fontWeight: FontWeight.w700,
                                       ),
                                     ),
                                   ),
                           ),
-                          const SizedBox(height: 6),
-                          Text(
-                            '${formatPrice(listing.price)} ₽',
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                          const SizedBox(height: 6),
-                          Row(
-                            children: [
-                              Flexible(
-                                fit: FlexFit.loose,
-                                child: Text(
-                                  'Просмотров: ${listing.viewCount}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                              if (showFavoriteCount) ...[
-                                const SizedBox(width: 6),
-                                Icon(
-                                  Icons.favorite_border,
-                                  key: ValueKey(
-                                    'my_listing_favorite_icon:${listing.id}',
-                                  ),
-                                  size: 14,
-                                  color: Theme.of(context).colorScheme.outline,
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  '${listing.favoriteCount}',
-                                  key: ValueKey(
-                                    'my_listing_favorite_count:${listing.id}',
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                Icon(
-                                  Icons.person_outline,
-                                  key: ValueKey(
-                                    'my_listing_followers_icon:${listing.id}',
-                                  ),
-                                  size: 14,
-                                  color: Theme.of(context).colorScheme.outline,
-                                ),
-                                const SizedBox(width: 4),
-                                StreamBuilder<int>(
-                                  stream: context
-                                      .read<FollowService>()
-                                      .streamFollowersCount(listing.ownerId),
-                                  builder: (context, snapshot) {
-                                    final count = snapshot.data ?? 0;
-                                    return Text(
-                                      '$count',
-                                      key: ValueKey(
-                                        'my_listing_followers_count:${listing.id}',
+                          SizedBox(height: compact ? 3 : 6),
+                          FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                '${formatPrice(listing.price)} ₽',
+                                style: TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: compact ? 13 : null),
+                              )),
+                          SizedBox(height: compact ? 3 : 6),
+                          DefaultTextStyle.merge(
+                              style: TextStyle(fontSize: compact ? 11 : null),
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (compact)
+                                      const Icon(Icons.visibility_outlined,
+                                          size: 12,
+                                          semanticLabel: 'Просмотров'),
+                                    if (compact) const SizedBox(width: 2),
+                                    Text(compact
+                                        ? '${listing.viewCount}'
+                                        : 'Просмотров: ${listing.viewCount}'),
+                                    if (showFavoriteCount) ...[
+                                      const SizedBox(width: 6),
+                                      Icon(
+                                        Icons.favorite_border,
+                                        key: ValueKey(
+                                          'my_listing_favorite_icon:${listing.id}',
+                                        ),
+                                        size: compact ? 12 : 14,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .outline,
                                       ),
-                                    );
-                                  },
+                                      SizedBox(width: compact ? 2 : 4),
+                                      Text(
+                                        '${listing.favoriteCount}',
+                                        key: ValueKey(
+                                          'my_listing_favorite_count:${listing.id}',
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Icon(
+                                        Icons.person_outline,
+                                        key: ValueKey(
+                                          'my_listing_followers_icon:${listing.id}',
+                                        ),
+                                        size: compact ? 12 : 14,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .outline,
+                                      ),
+                                      SizedBox(width: compact ? 2 : 4),
+                                      StreamBuilder<int>(
+                                        stream: context
+                                            .read<FollowService>()
+                                            .streamFollowersCount(
+                                                listing.ownerId),
+                                        builder: (context, snapshot) {
+                                          final count = snapshot.data ?? 0;
+                                          return Text(
+                                            '$count',
+                                            key: ValueKey(
+                                              'my_listing_followers_count:${listing.id}',
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                    ],
+                                  ],
                                 ),
-                              ],
-                            ],
-                          ),
+                              )),
                           if (archiveNote.isNotEmpty) ...[
                             const SizedBox(height: 4),
                             Text(
@@ -1532,7 +1612,7 @@ class _MyListingTile extends StatelessWidget {
                               maxLines: 3,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontSize: 12,
+                                fontSize: compact ? 11 : 12,
                                 color: Theme.of(context).colorScheme.outline,
                               ),
                             ),
@@ -1543,7 +1623,7 @@ class _MyListingTile extends StatelessWidget {
                   ],
                 ),
                 if (_canSellFaster) ...[
-                  const SizedBox(height: 10),
+                  SizedBox(height: compact ? 4 : 10),
                   SizedBox(
                     width: double.infinity,
                     child: FilledButton.icon(
@@ -1554,17 +1634,32 @@ class _MyListingTile extends StatelessWidget {
                           ),
                         );
                       },
+                      style: compact
+                          ? FilledButton.styleFrom(
+                              minimumSize: const Size(0, 38),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 4),
+                              iconSize: 16,
+                              textStyle: const TextStyle(
+                                  fontSize: 12, fontWeight: FontWeight.w600),
+                            )
+                          : null,
                       icon: const Icon(Icons.bolt_outlined),
-                      label: const Text('Продать быстрее'),
+                      label: compact
+                          ? const FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text('Продать быстрее'))
+                          : const Text('Продать быстрее'),
                     ),
                   ),
                 ],
                 if (canEdit || showSecondaryAction) ...[
-                  const SizedBox(height: 8),
-                  Row(
+                  SizedBox(height: compact ? 4 : 8),
+                  layout(
                     children: [
-                      Expanded(
+                      fill(
                         child: _AsyncListingActionButton(
+                          compact: compact,
                           label: 'Редактировать',
                           icon: Icons.edit,
                           onPressed: canEdit
@@ -1581,9 +1676,12 @@ class _MyListingTile extends StatelessWidget {
                         ),
                       ),
                       if (showSecondaryAction) ...[
-                        const SizedBox(width: 8),
-                        Expanded(
+                        compact
+                            ? const SizedBox(height: 4)
+                            : const SizedBox(width: 8),
+                        fill(
                           child: _AsyncListingActionButton(
+                            compact: compact,
                             label: secondaryLabel,
                             onPressed: canResubmit
                                 ? () async {

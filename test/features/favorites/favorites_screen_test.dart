@@ -25,6 +25,31 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
   });
 
+  testWidgets('favorite count never scales down the tab title', (tester) async {
+    final service = _InteractiveFavoritesService();
+    await tester.binding.setSurfaceSize(const Size(430, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(_wrapFavorites(
+      favoritesService: service,
+      listingsService: _CachedListingsService(),
+    ));
+    await tester.pumpAndSettle();
+    final title = find.text('Объявления');
+    final before = tester.getRect(title);
+    for (final tab in ['Поиски', 'Просмотренные', 'Подписки']) {
+      expect(tester.getSize(find.text(tab)).height, before.height);
+    }
+    service.favoriteTotal('user-1').value = 1234;
+    await tester.pump();
+    final counter = find.byKey(const Key('favorites-total'));
+    expect(tester.widget<Text>(counter).data, '1234');
+    expect(tester.getRect(title), before);
+    expect(tester.getRect(counter).bottom, lessThanOrEqualTo(before.top));
+    expect(tester.getRect(counter).top,
+        greaterThanOrEqualTo(tester.getRect(find.byType(TabBar)).top));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('favorites first load skeleton', (tester) async {
     await tester.pumpWidget(_wrapFavorites());
 
@@ -64,6 +89,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Тестовое объявление'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('favorites-total'))).data,
+        '1');
+    final thumbnail = _favoriteTile(tester, 'Тестовое объявление').leading!;
+    expect(tester.getSize(find.byWidget(thumbnail)), const Size.square(62));
     expect(listings.getListingByIdCalls, 0);
 
     await tester.tap(find.byIcon(Icons.favorite).first);
@@ -534,6 +563,8 @@ void main() {
         listingsService: _ByIdListingsService(),
       ),
     );
+    await tester.ensureVisible(find.text('Просмотренные'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Просмотренные'));
     await tester.pumpAndSettle();
 
@@ -558,6 +589,8 @@ void main() {
         listingsService: _MissingViewedListingsService(),
       ),
     );
+    await tester.ensureVisible(find.text('Просмотренные'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Просмотренные'));
     await tester.pumpAndSettle();
 
@@ -577,6 +610,8 @@ void main() {
         listingsService: _FollowListingsService(),
       ),
     );
+    await tester.ensureVisible(find.text('Подписки'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Подписки'));
     await tester.pumpAndSettle();
 

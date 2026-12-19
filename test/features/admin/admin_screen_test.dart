@@ -30,6 +30,10 @@ void main() {
 
   testWidgets('dashboard refreshes backend and usage after app resume',
       (tester) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     final adminService = _FakeAdminService();
     var usageCalls = 0;
     Future<Map<String, dynamic>> loadUsage() async {
@@ -54,6 +58,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(adminService.dashboardStatsCalls, 1);
     expect(usageCalls, 1);
+    final cards = [
+      'Сегодня заходили',
+      'Гости',
+      'Объявлений всего',
+      'Активных объявлений',
+      'Открытия объявлений',
+      'Сообщения',
+      'Продано',
+    ];
+    var previous = -1.0;
+    for (final title in cards) {
+      final current = tester.getTopLeft(find.text(title)).dy;
+      expect(current, greaterThan(previous), reason: title);
+      previous = current;
+    }
 
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -257,7 +276,7 @@ void main() {
     expect(find.text('Версии приложения'), findsOneWidget);
   });
 
-  testWidgets('app downloads is immediately before technical server status',
+  testWidgets('ad dashboard follows downloads and precedes server status',
       (tester) async {
     tester.view.physicalSize = const Size(900, 8000);
     tester.view.devicePixelRatio = 1;
@@ -282,6 +301,10 @@ void main() {
     expect(find.text('Состояние сервера'), findsOneWidget);
     expect(
       tester.getTopLeft(find.text('Загрузки приложений')).dy,
+      lessThan(tester.getTopLeft(find.text('Реклама · сегодня, МСК')).dy),
+    );
+    expect(
+      tester.getTopLeft(find.text('Реклама · сегодня, МСК')).dy,
       lessThan(tester.getTopLeft(find.text('Состояние сервера')).dy),
     );
   });
@@ -500,12 +523,20 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(ListView).first, const Offset(0, -450));
+    await tester.dragUntilVisible(
+      find.text('Выручка'),
+      find.byType(ListView).first,
+      const Offset(0, -200),
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('Выручка'), findsOneWidget);
     expect(find.text('1 234 567 890,25 ₽'), findsNothing);
-    await tester.drag(find.byType(ListView).first, const Offset(0, -250));
+    await tester.dragUntilVisible(
+      find.text('Продвижение'),
+      find.byType(ListView).first,
+      const Offset(0, -200),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Продвижение'), findsOneWidget);
     expect(find.text('987 654 321 баллов'), findsNothing);

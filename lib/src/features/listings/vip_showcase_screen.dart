@@ -288,7 +288,7 @@ class _VipShowcaseScreenState extends State<VipShowcaseScreen> {
                     return SkeletonListingGrid(
                       crossAxisCount:
                           WebMarketplaceLayout.showcaseColumns(context),
-                      physics: AlwaysScrollableScrollPhysics(),
+                      physics: const AlwaysScrollableScrollPhysics(),
                     );
                   }
 

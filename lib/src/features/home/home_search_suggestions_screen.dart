@@ -1,6 +1,6 @@
+import 'package:atta/src/performance/feed_performance.dart';
 import 'dart:async';
 
-import 'package:atta/src/models/listing.dart';
 import 'package:atta/src/services/listings_service.dart';
 import 'package:atta/src/services/recent_searches_service.dart';
 import 'package:atta/src/widgets/web_search_hint.dart';
@@ -193,6 +193,7 @@ class _HomeSearchSuggestionsScreenState
 
   @override
   Widget build(BuildContext context) {
+    performance.screen(context, FeedPage.search);
     final query = _controller.text.trim();
     final colors = Theme.of(context).colorScheme;
     final desktop = widget.onDesktopChoice != null;

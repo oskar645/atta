@@ -3,7 +3,7 @@ import '../../widgets/banner_header_controls.dart';
 import '../home/web_marketplace_layout.dart';
 
 class HomeBannerPreview extends StatelessWidget {
-  const HomeBannerPreview({required this.child});
+  const HomeBannerPreview({required this.child, super.key});
   final Widget child;
 
   @override
@@ -27,7 +27,7 @@ class HomeBannerPreview extends StatelessWidget {
 }
 
 class TopBannerSafeZoneOverlay extends StatelessWidget {
-  const TopBannerSafeZoneOverlay();
+  const TopBannerSafeZoneOverlay({super.key});
 
   @override
   Widget build(BuildContext context) {

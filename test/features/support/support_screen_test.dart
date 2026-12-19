@@ -11,6 +11,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
 void main() {
+  testWidgets('opening support only acknowledges visible replies',
+      (tester) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final support = _VisibleReplies();
+    await tester.pumpWidget(MultiProvider(providers: [
+      Provider<AuthService>.value(value: _FakeAuthService()),
+      Provider<ProfileService>.value(value: _FakeProfileService()),
+      Provider<SupportService>.value(value: support),
+    ], child: const MaterialApp(home: SupportScreen())));
+    await tester.pumpAndSettle();
+    expect(support.seen, contains('0'));
+    expect(support.seen, isNot(contains('59')));
+    final before = support.seen.length;
+    await tester.drag(find.byType(ListView), const Offset(0, 400));
+    await tester.pumpAndSettle();
+    expect(support.seen.length, greaterThan(before));
+  });
+
   testWidgets('support screen shows skeleton while loading ticket',
       (tester) async {
     await tester.pumpWidget(
@@ -161,5 +179,23 @@ class _LoadedSupportService extends SupportService {
   @override
   Stream<List<Map<String, dynamic>>> streamMessages(String ticketId) async* {
     yield peekMessages(ticketId);
+  }
+}
+
+class _VisibleReplies extends _LoadedSupportService {
+  final seen = <String>{};
+  @override
+  List<Map<String, dynamic>> peekMessages(String ticketId) => List.generate(
+      60,
+      (index) => {
+            'id': '$index',
+            'sender': 'admin',
+            'text': 'Ответ $index',
+            'created_at': '2026-06-26T09:00:00.000Z'
+          });
+  @override
+  Future<void> markAdminMessagesRead(
+      String ticketId, List<Map<String, dynamic>> messages) async {
+    seen.addAll(messages.map((m) => m['id'] as String));
   }
 }

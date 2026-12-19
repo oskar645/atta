@@ -1,6 +1,6 @@
 import 'package:atta/src/advertising/ad_config.dart';
 import 'package:atta/src/advertising/native_ad_card.dart';
-import 'package:atta/src/advertising/yandex_banner.dart';
+import 'package:atta/src/advertising/banner_slot.dart';
 import 'package:flutter/material.dart';
 
 /// Manual entry point. No ATTA session, listings or production endpoints.
@@ -25,6 +25,8 @@ class _SmokeState extends State<Smoke> {
       'external': true,
       'yandex': true,
       'test': true,
+      'carouselEnabled': true,
+      'localTuning': true,
       'requests': 2,
       'minBuild': 1
     }
@@ -40,6 +42,26 @@ class _SmokeState extends State<Smoke> {
           await ticket.prepare(config, Size(width, width / .72), false, 'home');
       if (mounted) setState(() => loaded = result);
       debugPrint('ATTA native demo ready=$result');
+      if (!result ||
+          !mounted ||
+          !const bool.fromEnvironment('ATTA_TEST_RETURNS')) {
+        return;
+      }
+      await Future<void>.delayed(const Duration(seconds: 3));
+      for (var i = 0; i < 20 && mounted; i++) {
+        final navigator = Navigator.of(context);
+        final route = MaterialPageRoute<void>(
+            builder: (_) =>
+                const Scaffold(body: Center(child: Text('Тест возврата'))));
+        final done = navigator.push(route);
+        await Future<void>.delayed(const Duration(milliseconds: 450));
+        if (!mounted || !route.isCurrent) return;
+        navigator.pop();
+        await done;
+        await route.completed;
+      }
+      debugPrint(
+          'ATTA demo 20 returns mounted=${!ticket.awaitingMount && !ticket.released} banner impressions=${config.networkViews}');
     });
   }
 
@@ -58,12 +80,14 @@ class _SmokeState extends State<Smoke> {
         body: SafeArea(
             child: Center(
                 child: Column(children: [
-          YandexBanner(
-              unit: config.unit('carousel')!,
-              width: w.floor(),
-              height: (w / 2.9).floor(),
-              fallback: const Text('Баннер недоступен'),
-              config: config),
+          SizedBox(
+              width: w,
+              child: BannerSlot(
+                  policy: config,
+                  ad: null,
+                  active: true,
+                  open: (_) {},
+                  fit: BoxFit.cover)),
           const SizedBox(height: 24),
           SizedBox(
               width: w / 2,

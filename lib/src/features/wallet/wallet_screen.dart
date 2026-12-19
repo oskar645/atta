@@ -989,19 +989,9 @@ class _PaymentMethodTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: Colors.blue, width: 1.4),
       ),
-      child: Row(
+      child: const Row(
         children: [
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              color: Colors.blue.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: const Icon(Icons.credit_card_rounded, color: Colors.blue),
-          ),
-          const SizedBox(width: 14),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1009,15 +999,16 @@ class _PaymentMethodTile extends StatelessWidget {
                   'ЮKassa',
                   style: TextStyle(
                     fontSize: 17,
-                    fontWeight: FontWeight.w900,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
                 SizedBox(height: 3),
-                Text('Банковская карта, СБП'),
+                Text('Банковская карта или СБП',
+                    style: TextStyle(fontSize: 14)),
               ],
             ),
           ),
-          const Icon(Icons.check_circle_rounded, color: Colors.blue),
+          Icon(Icons.check_circle_rounded, color: Colors.blue),
         ],
       ),
     );

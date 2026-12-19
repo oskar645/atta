@@ -1432,7 +1432,7 @@ class _AddListingScreenState extends State<AddListingScreen> {
                   title: kAutoCustomGenerationLabel,
                   hint: 'Например: XV70, рестайлинг 2, Series II',
                 );
-                if (custom == null) return;
+                if (custom == null || !ctx.mounted) return;
                 v = custom;
               }
 

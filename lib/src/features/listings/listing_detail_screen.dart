@@ -1,3 +1,4 @@
+import 'package:atta/src/performance/feed_performance.dart';
 import '../home/web_marketplace_layout.dart';
 import 'dart:async';
 import 'package:atta/src/theme/action_button_colors.dart';
@@ -834,6 +835,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    performance.screen(context, FeedPage.detail);
     final me = context.read<AuthService>().currentUser;
     final favs = context.read<FavoritesService>();
     final chats = context.read<ChatService>();

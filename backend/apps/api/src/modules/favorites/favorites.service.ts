@@ -63,6 +63,10 @@ export class FavoritesService {
     });
     const pageItems = favorites.slice(0, limit);
     const hasMore = favorites.length > limit;
+    // Only the first page needs a total. Small collections already fit in it.
+    const total = cursor ? undefined : hasMore
+      ? await this.prisma.favorite.count({where: {userId: authUser.userId}})
+      : pageItems.length;
     const last = hasMore ? pageItems[pageItems.length - 1] : null;
     const listingIds = Array.from(
       new Set(pageItems.map((favorite) => favorite.listingId)),
@@ -104,6 +108,7 @@ export class FavoritesService {
             id: last.id,
           })
         : null,
+      total,
       hasMore,
       limit,
     };

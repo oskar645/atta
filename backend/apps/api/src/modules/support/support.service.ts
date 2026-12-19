@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { greetingAction, setting } from '../../common/automation';
 import {
   BadRequestException,
   ConflictException,
@@ -172,6 +174,7 @@ export class SupportService {
           category: 'support',
         }) || null,
       sender_user_id: message.senderUserId ?? null,
+      auto_reply: message.sender===SupportSenderType.ADMIN && message.idempotencyKey?.startsWith('greeting:')===true,
       client_operation_id: message.idempotencyKey ?? null,
       created_at: message.createdAt.toISOString(),
       read_at: message.readAt?.toISOString() ?? null,
@@ -693,6 +696,8 @@ export class SupportService {
     let created = false;
     if (!ticket) {
       try {
+        const greeting = await setting(this.prisma, greetingAction);
+        const firstAt = new Date();
         ticket = await this.prisma.supportTicket.create({
           data: {
             userId: authUser.userId,
@@ -709,12 +714,14 @@ export class SupportService {
                   sender: SupportSenderType.USER,
                   senderUserId: authUser.userId,
                   text: encodedText,
+                  createdAt: firstAt,
                 },
-                {
+                ...(greeting.enabled ? [{
                   sender: SupportSenderType.ADMIN,
-                  text:
-                      'Здравствуйте! Мы получили ваше обращение и уже передали его модераторам. Обычно ответ приходит в ближайшее время.',
-                },
+                  text: greeting.text,
+                  createdAt: new Date(firstAt.getTime()+1),
+                  idempotencyKey: 'greeting:' + randomUUID(),
+                }] : []),
               ],
             },
           },

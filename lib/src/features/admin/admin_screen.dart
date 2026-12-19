@@ -1,5 +1,9 @@
+import 'automation_screen.dart';
+import 'package:atta/src/performance/feed_performance.dart';
 import 'package:atta/src/theme/action_button_colors.dart';
 import 'admin_usage_analytics.dart';
+import 'ad_dashboard.dart';
+import 'performance_screen.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -582,7 +586,10 @@ class _TimewebAdminListingsModerationTabState
     final field = _status == 'recent' ? 'updated_at' : 'created_at';
     final raw = (item[field] ?? '').toString().trim();
     if (raw.isEmpty) return '';
-    return raw.replaceFirst('T', ' ').split('.').first;
+    final date = DateTime.tryParse(raw)?.toLocal();
+    if (date == null) return raw;
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${two(date.day)}.${two(date.month)}.${date.year} в ${two(date.hour)}:${two(date.minute)}:${two(date.second)}';
   }
 
   @override
@@ -659,6 +666,19 @@ class _TimewebAdminListingsModerationTabState
                 ],
               ],
             ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+                icon: const Icon(Icons.rule_rounded),
+                label: const Text('Автомодерация'),
+                onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) => const AutomationScreen()))),
+            if (_status == 'recent')
+              const Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: Text(
+                      'Сначала недавно обновлённые записи. Даже просмотр может поднять объявление. Новые заявки ищите во вкладке «На модерации».')),
             const SizedBox(height: 12),
             if (items.isEmpty)
               Center(
@@ -782,8 +802,17 @@ class _TimewebAdminListingsModerationTabState
                                         ),
                                         const SizedBox(height: 4),
                                         Text(_status == 'recent'
-                                            ? 'Последнее действие: ${_itemTime(item)}'
+                                            ? 'Запись обновлена ${_itemTime(item)}'
                                             : 'Создано: ${_itemTime(item)}'),
+                                        if (_status == 'recent') ...[
+                                          Text(
+                                              'Просмотров · ${item["view_count"] ?? 0}'),
+                                          if (item['moderated_at'] != null)
+                                            Text('Модерация · ${_itemTime({
+                                                  'updated_at':
+                                                      item['moderated_at']
+                                                })}'),
+                                        ],
                                         const SizedBox(height: 6),
                                         Text(
                                           'Нажмите, чтобы открыть подробный просмотр',
@@ -1330,6 +1359,10 @@ class _DashboardTabState extends State<_DashboardTab>
                     ),
                   ),
                 ),
+                AdminUsageAnalytics.card(
+                  data: usage,
+                  metric: AdminUsageMetric.guests,
+                ),
                 card(
                   'Объявлений всего',
                   '${read('listings')}',
@@ -1342,6 +1375,14 @@ class _DashboardTabState extends State<_DashboardTab>
                 ),
                 card('Активных объявлений', '${read('activeListings')}',
                     Icons.campaign_outlined),
+                AdminUsageAnalytics.card(
+                  data: usage,
+                  metric: AdminUsageMetric.totalOpens,
+                ),
+                AdminUsageAnalytics.card(
+                  data: usage,
+                  metric: AdminUsageMetric.messages,
+                ),
                 card(
                   'Продано',
                   '${read('sold')}',
@@ -1471,7 +1512,6 @@ class _DashboardTabState extends State<_DashboardTab>
                   )),
                 ),
                 const SizedBox(height: 8),
-                AdminUsageAnalytics(data: usage),
                 AdminPlatformAnalytics(data: usage),
                 const SizedBox(height: 8),
                 AdminAppDownloadsSummary(
@@ -1479,6 +1519,15 @@ class _DashboardTabState extends State<_DashboardTab>
                   refreshToken: _appDownloadsRefreshToken,
                 ),
                 const SizedBox(height: 8),
+                const AdDashboard(),
+                const SizedBox(height: 8),
+                if (performance.enabled) ...[
+                  card('Производительность', 'Открыть', Icons.speed_rounded,
+                      subtitle: 'Кадры, реклама и память на этом устройстве',
+                      onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                          builder: (_) => const PerformanceScreen()))),
+                  const SizedBox(height: 8),
+                ],
                 card(
                   'Состояние сервера',
                   'Открыть',

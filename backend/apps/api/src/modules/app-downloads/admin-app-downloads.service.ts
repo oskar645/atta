@@ -179,6 +179,7 @@ export class AdminAppDownloadsService
         last7Days: null,
         last30Days: null,
         allTime: null,
+        earliestReportDate: null,
         latestReportDate: null,
         lastUpdatedAt: null,
       };
@@ -217,6 +218,7 @@ export class AdminAppDownloadsService
       last7Days: sumFrom(7),
       last30Days: sumFrom(30),
       allTime: rows.reduce((total, row) => total + row.downloads, 0),
+      earliestReportDate: this.isoDate(rows[0].reportDate),
       latestReportDate,
       lastUpdatedAt: lastUpdatedAt.toISOString(),
     };

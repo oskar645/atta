@@ -168,8 +168,9 @@ class _AdminRaffleRegistrationsScreenState
       await Clipboard.setData(ClipboardData(text: text.toString()));
       if (mounted) _notice('Скопировано участников: $total.');
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         _notice('Не удалось скопировать список. Обновите его и повторите.');
+      }
     } finally {
       if (mounted) setState(() => _copying = false);
     }

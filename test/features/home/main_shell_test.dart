@@ -132,7 +132,7 @@ void main() {
     );
     expect(
       (glassDecoration.gradient! as LinearGradient).colors[1],
-      const Color(0xFF5C5F65).withValues(alpha: 0.93),
+      const Color(0xFF62656B).withValues(alpha: 0.93),
     );
     expect(
       glassDecoration.border,
@@ -144,6 +144,17 @@ void main() {
     expect(navigationTheme.data.backgroundColor, Colors.transparent);
     expect(navigationTheme.data.height, 58);
     expect(navigationTheme.data.indicatorColor, Colors.transparent);
+    final overlay = navigationTheme.data.overlayColor!;
+    expect(overlay.resolve({WidgetState.pressed}), Colors.transparent);
+    expect(overlay.resolve({WidgetState.focused}), isNull);
+    final labels = navigationTheme.data.labelTextStyle!;
+    final active = labels.resolve({WidgetState.selected})!;
+    final inactive = labels.resolve(<WidgetState>{})!;
+    expect(active.fontWeight, FontWeight.w400);
+    expect(inactive.fontWeight, FontWeight.w400);
+    expect(active.fontSize, closeTo(inactive.fontSize! * 1.03, 0.001));
+    expect(active.fontSize! * active.height!,
+        closeTo(inactive.fontSize! * inactive.height!, 0.001));
     expect(
       navigationTheme.data.labelTextStyle
           ?.resolve({WidgetState.selected})?.color,
@@ -192,7 +203,7 @@ void main() {
 
     expect(
       (glassDecoration.gradient! as LinearGradient).colors[1],
-      const Color(0xFF54575D).withValues(alpha: 0.93),
+      const Color(0xFF5A5D63).withValues(alpha: 0.93),
     );
     final capsule = tester.widget<DecoratedBox>(
       find.byKey(const ValueKey('bottom_navigation_capsule')),

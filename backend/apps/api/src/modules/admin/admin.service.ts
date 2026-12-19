@@ -1,3 +1,4 @@
+import { modeAction, reviewAction, greetingAction, setting, reviewText } from '../../common/automation';
 import { AccountDeletionService } from '../auth/account-deletion.service';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -81,6 +82,7 @@ const promotionStatusFromInput = (
 };
 
 const MOSCOW_OFFSET_MS = 3 * 60 * 60 * 1000;
+const REVIEW_INTERVAL_MS = 5_000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const moscowCalendarBounds = (date: Date) => {
@@ -185,6 +187,147 @@ export class AdminService {
     private readonly accountDeletion: AccountDeletionService,
     @Optional() private readonly adminDashboardSignal?: AdminDashboardSignal,
   ) {}
+
+  private automationTimer?: NodeJS.Timeout;
+  onModuleInit() {
+    this.scheduleReview(REVIEW_INTERVAL_MS);
+  }
+
+  private scheduleReview(delay: number) {
+    this.automationTimer = setTimeout(async () => {
+      let next = REVIEW_INTERVAL_MS;
+      try {
+        next = await this.reviewNewListings();
+      } catch {
+        console.warn('Automatic listing review interrupted');
+      }
+      if (this.automationTimer) this.scheduleReview(next);
+    }, delay);
+    this.automationTimer.unref();
+  }
+
+  onModuleDestroy() {
+    clearTimeout(this.automationTimer);
+    this.automationTimer = undefined;
+  }
+
+  async automation(kind: string, change?: Record<string, unknown>, actor?: string) {
+    if (kind !== 'moderation' && kind !== 'greeting') throw new BadRequestException();
+    const action = kind === 'moderation' ? modeAction : greetingAction;
+    if (change) {
+      if (!actor) throw new BadRequestException();
+      const {mode,enabled,text} = change;
+      if (action === modeAction ? !['auto','off','observe'].includes(String(mode)) || typeof mode !== 'string'
+          : typeof enabled !== 'boolean' || typeof text !== 'string' || !text.trim() || text.length>1000) {
+        throw new BadRequestException('Проверьте настройки');
+      }
+      await this.prisma.$transaction(async tx => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(73261408)`;
+        const old = await setting(tx, action);
+        if (action === modeAction && old.mode === mode) return;
+        const metadata: Prisma.InputJsonObject = action === modeAction
+          ? { mode:String(mode) } : { enabled:enabled===true, text:String(text).trim() };
+        await tx.auditLog.create({data:{entityType:'automation',action,actorUserId:actor,metadata,createdAt:new Date()}});
+      });
+    }
+    const current=await setting(this.prisma,action);
+    if (action===greetingAction) return {enabled:current.enabled,text:current.text};
+    const rows=await this.prisma.auditLog.findMany({
+      where:{entityType:'listing',action:reviewAction},orderBy:{createdAt:'desc'},take:100,
+    });
+    const listings=await this.prisma.listing.findMany({
+      where:{id:{in:rows.flatMap(r=>r.entityId?[r.entityId]:[])}},select:{id:true,title:true,status:true},
+    });
+    const index=new Map(listings.map(l=>[l.id,l]));
+    return {mode:current.mode,items:rows.map(r=>({
+      id:r.entityId, title:index.get(r.entityId??'')?.title??'Недоступно',
+      at:r.createdAt, decision:r.metadata,
+    }))};
+  }
+
+  private async reviewNewListings() {
+    const initial=await setting(this.prisma,modeAction);
+    if (initial.mode==='off' || !initial.since) return REVIEW_INTERVAL_MS;
+    const outcome=await this.prisma.$transaction(async tx=>{
+      // Serialize decisions and the off switch, including across API replicas.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(73261408)`;
+      const config=await setting(tx,modeAction);
+      if (config.mode==='off' || !config.since) return null;
+      // Review the pending submission once, even if the listing was published
+      // or reviewed before. A later edit is a new submission under the same id.
+      const [row]=await tx.$queryRaw<{id:string; readyAt:Date}[]>(Prisma.sql`
+        SELECT l.id, GREATEST(submission.changed_at,
+          (SELECT max(a.created_at) FROM audit_logs a WHERE a.action=${reviewAction})
+        ) AS "readyAt"
+        FROM listings l
+        CROSS JOIN LATERAL (
+          SELECT GREATEST(l.created_at, l.updated_at,
+            (SELECT max(p.created_at) FROM listing_photos p WHERE p.listing_id=l.id),
+            (SELECT max(r.created_at) FROM listing_moderation_revisions r
+              WHERE r.listing_id=l.id AND r.resolved_at IS NULL)
+          ) AS changed_at
+        ) submission
+        WHERE ${listingModerationReadySql()}
+          AND submission.changed_at > ${config.since.toISOString()}::timestamp
+          AND l.moderated_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM audit_logs a WHERE a.entity_type='listing'
+            AND a.action=${reviewAction} AND a.entity_id=l.id
+            AND a.created_at >= submission.changed_at)
+        ORDER BY submission.changed_at,l.id LIMIT 1 FOR UPDATE OF l SKIP LOCKED`);
+      if (!row) return null;
+      // A draft may predate submission. Wait for the latest edit/photo and
+      // space decisions across replicas under the same advisory lock.
+      const remaining = row.readyAt.getTime() + REVIEW_INTERVAL_MS - Date.now();
+      if (remaining > 0) return { delay: Math.min(remaining, REVIEW_INTERVAL_MS) };
+      const listing=await tx.listing.findUniqueOrThrow({where:{id:row.id},include:{
+        photos:true,owner:true,moderationRevisions:{where:{resolvedAt:null},orderBy:{createdAt:'asc'},take:1},
+      }});
+      const ownerId=listing.ownerId;
+      let reason = reviewText(listing);
+      if (!reason && !isListingReadyForPublication({
+        ...listing, phone: resolveListingContactPhone(listing.phone, listing.owner.phone),
+      })) reason = 'Не заполнены обязательные поля публикации';
+      if (!reason && (listing.owner.status !== UserStatus.ACTIVE || listing.owner.deletedAt)) {
+        reason = 'Учётная запись автора неактивна';
+      }
+      if (!reason && await tx.userBlock.findFirst({ where: { userId: ownerId, status: 'ACTIVE' } })) {
+        reason = 'У автора есть активная блокировка';
+      }
+      if (!reason) {
+        const prior = await tx.listing.findFirst({
+          where: { ownerId, id: { not: listing.id }, OR: [
+            { status: ListingStatus.REJECTED },
+            { title: { equals: listing.title, mode: 'insensitive' }, deletedAt: null },
+          ] },
+          select: { status: true },
+        });
+        if (prior) reason = prior.status === ListingStatus.REJECTED
+          ? 'У автора есть отклонённое объявление' : 'У автора есть объявление с таким же названием';
+      }
+      const approved=!reason && config.mode==='auto';
+      const now=new Date();
+      if (approved) {
+        await tx.listing.update({where:{id:row.id,status:ListingStatus.PENDING},data:{
+          status:ListingStatus.APPROVED,moderatedAt:now,moderatedBy:null,publishedAt:listing.publishedAt ?? now,
+          ...this.priceReductionDataOnApproval(listing, now),
+          moderationNote:null,rejectionReason:null,
+        }});
+        if (listing.moderationRevisions.length) {
+          await tx.listingModerationRevision.updateMany({
+            where: {listingId: listing.id, resolvedAt: null}, data: {resolvedAt: now},
+          });
+        }
+      }
+      await tx.auditLog.create({data:{action:reviewAction,entityType:'listing',entityId:row.id,
+        actorRole:'automation',createdAt:now,metadata:{approved,reason:reason??'',mode:config.mode,
+          revisionId:listing.moderationRevisions[0]?.id ?? null}}});
+      return {approved,listing,now};
+    });
+    if (!outcome) return REVIEW_INTERVAL_MS;
+    if (outcome.delay !== undefined) return outcome.delay;
+    if (outcome.approved) await this.afterApproval(outcome.listing);
+    return Math.max(1, outcome.now.getTime() + REVIEW_INTERVAL_MS - Date.now());
+  }
 
   private pageLimit(value: number | undefined, fallback: number, max = 100) {
     const parsed = Number(value ?? fallback);
@@ -3455,8 +3598,19 @@ export class AdminService {
       },
     });
 
+    await this.afterApproval(updated, now);
+
+    return {
+      source: 'timeweb',
+      listing: serializeListing(updated),
+    };
+  }
+
+  private async afterApproval(updated: {id:string;title:string;ownerId:string},now?:Date) {
+    const id=updated.id;
     await this.savedSearchAlerts?.notifyApprovedListing(id);
-    await this.resolveModerationRevisions(id, now);
+    // Automation closes revisions under the listing lock, before notifications.
+    if (now) await this.resolveModerationRevisions(id, now);
 
     await this.notificationsService.createSystemNotification({
       userId: updated.ownerId,
@@ -3470,10 +3624,6 @@ export class AdminService {
     });
     this.adminDashboardSignal?.changed('listings');
 
-    return {
-      source: 'timeweb',
-      listing: serializeListing(updated),
-    };
   }
 
   async rejectListing(

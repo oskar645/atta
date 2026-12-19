@@ -50,6 +50,7 @@ test('favorites list keeps compatible fields and embeds visible listings', async
 
   const response = await service.list({ userId: 'user-1' } as any);
 
+  assert.equal(response.total, 2);
   assert.deepEqual(response.favorite_ids, ['listing-2', 'listing-1']);
   assert.equal(response.items[0]?.id, 'favorite-2');
   assert.equal(response.items[0]?.user_id, 'user-1');
@@ -176,6 +177,10 @@ test('favorites list pagination cursor contract is unchanged', async () => {
   const service = new FavoritesService(
     {
       favorite: {
+        count: async ({where}: any) => {
+          assert.deepEqual(where, {userId: 'user-1'});
+          return 87;
+        },
         findMany: async () => favorites,
       },
       listing: {
@@ -193,6 +198,7 @@ test('favorites list pagination cursor contract is unchanged', async () => {
   assert.deepEqual(response.favorite_ids, ['listing-3']);
   assert.equal(response.items.length, 1);
   assert.equal(response.hasMore, true);
+  assert.equal(response.total, 87);
   assert.equal(response.limit, 1);
   assert.equal(typeof response.nextCursor, 'string');
 });

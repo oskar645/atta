@@ -279,9 +279,10 @@ class _EditorState extends State<_Editor> {
         imageAlignmentY = 0;
       });
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Не удалось открыть изображение')));
+      }
     }
   }
 

@@ -1,3 +1,4 @@
+import 'package:atta/src/widgets/listing_promotion_badges.dart';
 import 'package:atta/src/models/active_promotion.dart';
 import 'package:atta/src/models/listing.dart';
 import 'package:atta/src/models/promotion_plan.dart';
@@ -358,29 +359,22 @@ class _SellFasterScreenState extends State<SellFasterScreen> {
                         children: [
                           Row(
                             children: [
-                              CircleAvatar(
-                                radius: 18,
-                                backgroundColor:
-                                    Colors.blue.withValues(alpha: 0.10),
-                                child: Icon(
-                                  _iconForType(plan.type),
-                                  color: Colors.blue,
-                                ),
-                              ),
+                              _promotionIcon(plan.type),
                               const SizedBox(width: 12),
                               Expanded(
                                 child: Text(
                                   plan.title,
                                   style: const TextStyle(
                                     fontSize: 16,
-                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -0.2,
+                                    fontWeight: FontWeight.w700,
                                   ),
                                 ),
                               ),
                               Text(
                                 '${plan.costBonus} бонусов',
                                 style: const TextStyle(
-                                    fontWeight: FontWeight.w900),
+                                    fontWeight: FontWeight.w700),
                               ),
                             ],
                           ),
@@ -734,19 +728,23 @@ ActivePromotion? _findPromotion(
   return null;
 }
 
-IconData _iconForType(String type) {
-  switch (type) {
-    case 'showcase':
-      return Icons.auto_awesome_outlined;
-    case 'bump':
-      return Icons.vertical_align_top_rounded;
-    case 'vip':
-      return Icons.workspace_premium_outlined;
-    case 'turbo':
-      return Icons.local_fire_department_outlined;
-    default:
-      return Icons.bolt_outlined;
-  }
+Widget _promotionIcon(String type) {
+  if (type == 'vip') return const VipCrownTile();
+  final (icon, color) = switch (type) {
+    'showcase' => (Icons.storefront_rounded, const Color(0xFF6954D9)),
+    'bump' => (Icons.keyboard_double_arrow_up_rounded, const Color(0xFF1766DE)),
+    'turbo' => (Icons.local_fire_department_rounded, const Color(0xFFE05522)),
+    _ => (Icons.bolt_rounded, Colors.blue),
+  };
+  return Container(
+    width: 36,
+    height: 36,
+    decoration: BoxDecoration(
+      color: Color.alphaBlend(color.withValues(alpha: 0.11), Colors.white),
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Icon(icon, color: color, size: 23),
+  );
 }
 
 String _durationLabel(int durationHours) {

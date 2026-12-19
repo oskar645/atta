@@ -77,6 +77,7 @@ const envSchema = z.object({
   APPLE_APP_STORE_CONNECT_KEY_ID: z.string().optional().default(''),
   APPLE_APP_STORE_CONNECT_PRIVATE_KEY_PATH: z.string().optional().default(''),
   APPLE_APP_STORE_CONNECT_REPORT_REQUEST_ID: z.string().optional().default(''),
+  APPLE_APP_STORE_CONNECT_HISTORY_REQUEST_ID: z.string().optional().default(''),
   GOOGLE_PLAY_SERVICE_ACCOUNT_PATH: z.string().optional().default(''),
   GOOGLE_PLAY_REPORT_BUCKET: z.string().optional().default(''),
   GOOGLE_PLAY_PACKAGE_NAME: z.string().optional().default(''),

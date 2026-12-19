@@ -46,7 +46,9 @@ Future<BannerUpload> prepareBannerUpload(Uint8List original) async {
             quality: quality,
             format: CompressFormat.webp);
         if (lookupMimeType('', headerBytes: bytes.take(16).toList()) !=
-            'image/webp') break;
+            'image/webp') {
+          break;
+        }
         if (bytes.length <= 400 * 1024 || quality == 86) {
           if (width <= 1920 && ext != null && bytes.length >= original.length) {
             return (bytes: original, type: mime!, extension: ext);
@@ -65,8 +67,9 @@ Future<BannerUpload> prepareBannerUpload(Uint8List original) async {
 
 BannerUpload _portableBanner(Uint8List bytes) {
   final source = img.decodeImage(bytes);
-  if (source == null)
+  if (source == null) {
     throw const FormatException('Не удалось обработать баннер');
+  }
   final oriented = img.bakeOrientation(source);
   final photo = oriented.width > 1920
       ? img.copyResize(oriented,

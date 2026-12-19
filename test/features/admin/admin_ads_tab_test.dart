@@ -48,7 +48,7 @@ void main() {
 
     expect(feedAdBannerAspectRatio, 2.9);
     expect(find.text('Предпросмотр рекламы'), findsOneWidget);
-    expect(find.text('Рекомендуемый размер: 1450 × 500 px'), findsOneWidget);
+    expect(find.text('Рекомендуемый размер: 1600 × 552 px'), findsOneWidget);
   });
 }
 

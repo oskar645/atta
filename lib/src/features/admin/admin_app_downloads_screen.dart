@@ -57,7 +57,7 @@ class _AdminAppDownloadsSummaryState extends State<AdminAppDownloadsSummary> {
                 ),
                 Tooltip(
                   message:
-                      'Apple и Google используют немного разные правила подсчёта установок.',
+                      'Итоги официальных отчётов магазинов. Правила подсчёта отличаются.',
                   child: Icon(
                     Icons.info_outline,
                     size: 20,
@@ -78,47 +78,25 @@ class _AdminAppDownloadsSummaryState extends State<AdminAppDownloadsSummary> {
                 }
                 if (!snapshot.hasData) {
                   return const Text(
-                    'Статистика магазинов временно недоступна. Остальные данные Dashboard работают.',
+                    'Статистика магазинов временно недоступна.',
                   );
                 }
-                final ios = Map<String, dynamic>.from(
-                    snapshot.data!['ios'] as Map? ?? const {});
-                final android = Map<String, dynamic>.from(
-                    snapshot.data!['android'] as Map? ?? const {});
-                return LayoutBuilder(
-                  builder: (context, constraints) {
-                    final cards = [
-                      _PlatformSummaryCard(
-                        key: const ValueKey('app-downloads-ios'),
-                        title: 'iOS',
-                        icon: Icons.apple,
-                        data: ios,
-                      ),
-                      _PlatformSummaryCard(
-                        key: const ValueKey('app-downloads-android'),
-                        title: 'Android',
-                        icon: Icons.android,
-                        data: android,
-                      ),
-                    ];
-                    if (constraints.maxWidth >= 560) {
-                      return Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(child: cards[0]),
-                          const SizedBox(width: 10),
-                          Expanded(child: cards[1]),
-                        ],
-                      );
-                    }
-                    return Column(
-                      children: [
-                        cards[0],
-                        const SizedBox(height: 10),
-                        cards[1],
-                      ],
-                    );
-                  },
+                return Column(
+                  children: [
+                    _StoreDownloadTotal(
+                      store: 'App Store Connect',
+                      metric: 'Первые загрузки',
+                      data: Map<String, dynamic>.from(
+                          snapshot.data!['ios'] as Map? ?? const {}),
+                    ),
+                    const Divider(height: 24),
+                    _StoreDownloadTotal(
+                      store: 'Google Play',
+                      metric: 'Установки пользователями',
+                      data: Map<String, dynamic>.from(
+                          snapshot.data!['android'] as Map? ?? const {}),
+                    ),
+                  ],
                 );
               },
             ),
@@ -129,177 +107,41 @@ class _AdminAppDownloadsSummaryState extends State<AdminAppDownloadsSummary> {
   }
 }
 
-class _PlatformSummaryCard extends StatelessWidget {
-  const _PlatformSummaryCard({
-    super.key,
-    required this.title,
-    required this.icon,
+class _StoreDownloadTotal extends StatelessWidget {
+  const _StoreDownloadTotal({
+    required this.store,
+    required this.metric,
     required this.data,
   });
 
-  final String title;
-  final IconData icon;
+  final String store;
+  final String metric;
   final Map<String, dynamic> data;
 
   @override
   Widget build(BuildContext context) {
-    final today = data['today'] as num?;
-    final last7Days = data['last7Days'] as num?;
-    final allTime = data['allTime'] as num?;
-    final value = today ?? last7Days ?? allTime;
-    final label = today != null
-        ? 'Сегодня'
-        : last7Days != null
-            ? 'Последние 7 дней'
-            : allTime != null
-                ? 'За всё время'
-                : null;
-    final status = data['status']?.toString();
-    final message = status == 'notConfigured'
-        ? 'Требуется настройка источника'
-        : status == 'noData'
-            ? 'Данные ещё не получены'
-            : 'Данные за сегодня ещё не получены';
-    return Material(
-      color: Theme.of(context).colorScheme.surfaceContainerHighest,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => AdminAppDownloadsDetailScreen(
-              title: title,
-              data: data,
-            ),
-          ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              Icon(icon, size: 28),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title,
-                        style: const TextStyle(fontWeight: FontWeight.w800)),
-                    const SizedBox(height: 3),
-                    Text(
-                      value == null
-                          ? message
-                          : '$label: ${_formatNumber(value)}',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if (data['lastUpdatedAt'] != null)
-                      Text(
-                        'Обновлено: ${_formatDateTime(data['lastUpdatedAt'])}',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 6),
-              const Icon(Icons.chevron_right),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class AdminAppDownloadsDetailScreen extends StatelessWidget {
-  const AdminAppDownloadsDetailScreen({
-    super.key,
-    required this.title,
-    required this.data,
-  });
-
-  final String title;
-  final Map<String, dynamic> data;
-
-  @override
-  Widget build(BuildContext context) {
-    final rows = <(String, String)>[
-      ('Сегодня', _periodValue(data['today'], today: true)),
-      ('Вчера', _periodValue(data['yesterday'])),
-      ('За 7 дней', _periodValue(data['last7Days'])),
-      ('За 30 дней', _periodValue(data['last30Days'])),
-      ('За всё время', _periodValue(data['allTime'])),
-    ];
-    return Scaffold(
-      appBar: AppBar(title: Text('Загрузки — $title')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
+    final total = data['allTime'] as num?;
+    final first = data['earliestReportDate'];
+    final last = data['latestReportDate'];
+    return SizedBox(
+      width: double.infinity,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                children: [
-                  for (var index = 0; index < rows.length; index++) ...[
-                    _DetailRow(label: rows[index].$1, value: rows[index].$2),
-                    if (index != rows.length - 1) const Divider(height: 24),
-                  ],
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'Последнее обновление: ${_formatDateTime(data['lastUpdatedAt'])}',
-            key: const ValueKey('app-downloads-last-updated'),
-          ),
-          const SizedBox(height: 6),
-          if (data['latestReportDate'] != null)
-            Text('Последний отчёт магазина: ${data['latestReportDate']}'),
-          const SizedBox(height: 6),
-          Text(
-              'Метрика: ${data['metricLabel'] ?? 'официальный отчёт магазина'}'),
-          const SizedBox(height: 6),
-          Text('Часовой пояс отчёта: ${data['timeZone'] ?? '—'}'),
-          const SizedBox(height: 12),
-          Text(
-            'Apple и Google используют немного разные правила подсчёта установок.',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
+          Text(store, style: Theme.of(context).textTheme.titleSmall),
+          Text(total == null ? '—' : _formatNumber(total),
+              style: Theme.of(context).textTheme.headlineSmall),
+          Text(total != null
+              ? '$metric по доступным отчётам'
+              : data['status'] == 'notConfigured'
+                  ? 'Подключение к отчётам не настроено'
+                  : 'Отчёты пока недоступны'),
+          if (total != null && first != null && last != null)
+            Text('Данные с $first по $last'),
         ],
       ),
     );
   }
-}
-
-class _DetailRow extends StatelessWidget {
-  const _DetailRow({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(child: Text(label)),
-        const SizedBox(width: 12),
-        Flexible(
-          child: Text(
-            value,
-            textAlign: TextAlign.right,
-            style: const TextStyle(fontWeight: FontWeight.w800),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-String _periodValue(dynamic value, {bool today = false}) {
-  if (value is num) return _formatNumber(value);
-  return today ? 'Данные за сегодня ещё не получены' : 'Нет данных';
 }
 
 String _formatNumber(num value) {
@@ -310,12 +152,4 @@ String _formatNumber(num value) {
     buffer.write(digits[index]);
   }
   return buffer.toString();
-}
-
-String _formatDateTime(dynamic raw) {
-  final value = DateTime.tryParse(raw?.toString() ?? '')?.toLocal();
-  if (value == null) return 'ещё не обновлялось';
-  String two(int number) => number.toString().padLeft(2, '0');
-  return '${two(value.day)}.${two(value.month)}.${value.year} '
-      '${two(value.hour)}:${two(value.minute)}';
 }

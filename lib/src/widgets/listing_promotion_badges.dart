@@ -58,32 +58,122 @@ class ListingPromotionBadges extends StatelessWidget {
                 ),
               ),
             ),
-          if (showBump)
-            Container(
-              width: 24,
-              height: 24,
-              decoration: BoxDecoration(
-                color: const Color(0xFFEAF3FF),
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(
-                  color: const Color(0xFF2E6FD8).withValues(alpha: 0.24),
-                ),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x1A2E6FD8),
-                    blurRadius: 6,
-                    offset: Offset(0, 1),
-                  ),
-                ],
-              ),
-              child: const Icon(
-                Icons.arrow_upward_rounded,
-                size: 15,
-                color: Color(0xFF2E6FD8),
-              ),
-            ),
+          if (showBump) const BumpBadge(),
         ],
       ),
     );
   }
+}
+
+class BumpBadge extends StatelessWidget {
+  const BumpBadge({super.key, this.withLabel = false});
+  final bool withLabel;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: 'Поднятие',
+        excludeSemantics: true,
+        child: Container(
+          height: withLabel ? 20 : 25,
+          width: withLabel ? null : 25,
+          padding: withLabel ? const EdgeInsets.symmetric(horizontal: 6) : null,
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF2588FF), Color(0xFF1347CB)],
+            ),
+            borderRadius: BorderRadius.circular(99),
+            border: Border.all(color: const Color(0xCCFFFFFF), width: 1),
+            boxShadow: const [
+              BoxShadow(
+                  color: Color(0x33072B60), blurRadius: 4, offset: Offset(0, 1))
+            ],
+          ),
+          child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.keyboard_double_arrow_up_rounded,
+                    color: Colors.white, size: withLabel ? 14 : 20),
+                if (withLabel)
+                  const Text('Поднятие',
+                      style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white)),
+              ]),
+        ),
+      );
+}
+
+const _crownGold = Color(0xFFAC6706);
+
+class VipCrownTile extends StatelessWidget {
+  const VipCrownTile({super.key, this.size = 36});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: Color.alphaBlend(
+              _crownGold.withValues(alpha: 0.11), Colors.white),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        alignment: Alignment.center,
+        child: VipCrown(size: size * 22 / 36),
+      );
+}
+
+class VipCrown extends StatelessWidget {
+  const VipCrown({super.key, required this.size, this.color = _crownGold});
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+        size: Size.square(size),
+        painter: _VipCrownPainter(color),
+      );
+}
+
+class _VipCrownPainter extends CustomPainter {
+  const _VipCrownPainter(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 22, size.height / 22);
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1.8
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final crown = Path()
+      ..moveTo(3.8, 15.5)
+      ..lineTo(1.8, 6.6)
+      ..lineTo(7.2, 10)
+      ..lineTo(11, 3.4)
+      ..lineTo(14.8, 10)
+      ..lineTo(20.2, 6.6)
+      ..lineTo(18.2, 15.5)
+      ..close();
+    canvas.drawPath(crown, paint);
+    canvas.drawLine(const Offset(5, 18.5), const Offset(17, 18.5), paint);
+    for (final tip in const [
+      Offset(1.8, 6.6),
+      Offset(11, 3.4),
+      Offset(20.2, 6.6)
+    ]) {
+      canvas.drawCircle(tip, 1.35, paint);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_VipCrownPainter oldDelegate) =>
+      color != oldDelegate.color;
 }

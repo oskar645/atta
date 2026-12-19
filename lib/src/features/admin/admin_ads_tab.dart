@@ -19,7 +19,7 @@ import 'package:atta/src/utils/app_snackbar.dart';
 import 'package:atta/src/widgets/feed_ad_banner.dart';
 
 const String _feedAdRecommendedImageSizeLabel =
-    'Рекомендуемый размер: 1450 × 500 px';
+    'Рекомендуемый размер: 1600 × 552 px';
 
 class AdminAdsTab extends StatefulWidget {
   const AdminAdsTab({super.key});
@@ -848,7 +848,7 @@ class _PendingAdPreview extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            Image.memory(image.bytes, fit: BoxFit.cover),
+            Image.memory(image.bytes, fit: BoxFit.contain),
             if (title.isNotEmpty)
               DecoratedBox(
                 decoration: BoxDecoration(

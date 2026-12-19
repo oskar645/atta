@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 
@@ -31,11 +31,31 @@ export class AppleAppDownloadsSource implements AppDownloadSource {
     if (!this.isConfigured()) return [];
 
     const token = this.createToken();
-    const requestId = encodeURIComponent(
-      env.APPLE_APP_STORE_CONNECT_REPORT_REQUEST_ID.trim(),
-    );
+    const ongoingId = env.APPLE_APP_STORE_CONNECT_REPORT_REQUEST_ID.trim();
+    const historyId = env.APPLE_APP_STORE_CONNECT_HISTORY_REQUEST_ID.trim();
+    const totals = new Map<string, number>();
+    if (historyId && historyId !== ongoingId) {
+      try {
+        for (const point of await this.fetchRequestDownloads(historyId, token)) {
+          totals.set(point.date, point.downloads);
+        }
+      } catch {
+        new Logger(AppleAppDownloadsSource.name).warn(
+          'Apple historical report unavailable; continuing with ongoing reports',
+        );
+      }
+    }
+    for (const point of await this.fetchRequestDownloads(ongoingId, token)) {
+      totals.set(point.date, point.downloads);
+    }
+    return [...totals]
+      .map(([date, downloads]) => ({ date, downloads }))
+      .sort((left, right) => left.date.localeCompare(right.date));
+  }
+
+  private async fetchRequestDownloads(requestId: string, token: string) {
     const reports = await this.getAll(
-      `https://api.appstoreconnect.apple.com/v1/analyticsReportRequests/${requestId}/reports?filter[name]=${encodeURIComponent(
+      `https://api.appstoreconnect.apple.com/v1/analyticsReportRequests/${encodeURIComponent(requestId)}/reports?filter[name]=${encodeURIComponent(
         'App Store Downloads Standard',
       )}&limit=200`,
       token,

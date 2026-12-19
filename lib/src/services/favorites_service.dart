@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 
 import 'package:atta/src/services/api/api_client.dart';
 import 'package:atta/src/services/api/favorites_api.dart';
@@ -27,6 +28,13 @@ class FavoritesService {
   final Map<String, bool> _desiredStateByKey = <String, bool>{};
   final Map<String, Future<void>> _toggleSyncInFlight =
       <String, Future<void>>{};
+
+  final _totals = <String, ValueNotifier<int>>{};
+
+  ValueNotifier<int> favoriteTotal(String uid) => _totals.putIfAbsent(
+        uid.trim(),
+        () => ValueNotifier(peekFavoriteIds(uid.trim()).length),
+      );
 
   Set<String> peekFavoriteIds(String uid) {
     return Set<String>.from(_cache[uid] ?? const <String>{});
@@ -168,7 +176,7 @@ class FavoritesService {
         reason: 'bulk_remove_inactive',
       );
     } else {
-      _publish(normalizedUid, const <String>{});
+      _publish(normalizedUid, const <String>{}, total: 0);
     }
     return removed;
   }
@@ -242,7 +250,12 @@ class FavoritesService {
           ? <String>{}
           : Set<String>.from(_cache[normalizedUid] ?? const <String>{});
       current.addAll(ids);
-      _publish(normalizedUid, current);
+      final total = int.tryParse('${response['total']}');
+      _publish(normalizedUid, current,
+          total: total ??
+              (response['hasMore'] == true && !resetCache
+                  ? favoriteTotal(normalizedUid).value
+                  : current.length));
       final nextCursor = _extractNextCursor(response);
       return FavoriteIdsPage(
         ids: ids,
@@ -272,7 +285,7 @@ class FavoritesService {
       _confirmedStateByKey[_favoriteKey(normalizedUid, listingId)] =
           fresh.contains(listingId);
     }
-    _publish(normalizedUid, fresh);
+    _publish(normalizedUid, fresh, total: fresh.length);
     _debug(
       fresh.isEmpty
           ? 'Favorites load empty'
@@ -351,10 +364,13 @@ class FavoritesService {
     );
   }
 
-  void _publish(String uid, Set<String> value) {
+  void _publish(String uid, Set<String> value, {int? total}) {
     final previous = Set<String>.from(_cache[uid] ?? const <String>{});
     final next = Set<String>.from(value);
+    final count = favoriteTotal(uid);
     _cache[uid] = next;
+    final updated = total ?? count.value + next.length - previous.length;
+    count.value = updated < next.length ? next.length : updated;
     _controllerFor(uid).add(Set<String>.from(next));
     for (final listingId in {...previous, ...next}) {
       final wasFavorite = previous.contains(listingId);
@@ -430,6 +446,9 @@ class FavoritesService {
 
   void resetSession() {
     _cache.clear();
+    for (final total in _totals.values) {
+      total.value = 0;
+    }
     _refreshInFlight.clear();
     _lastRefreshErrorByUser.clear();
     _confirmedStateByKey.clear();

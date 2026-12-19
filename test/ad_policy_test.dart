@@ -1,12 +1,197 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 import 'package:atta/src/advertising/ad_config.dart';
+import 'package:atta/src/advertising/ad_diagnostics.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:atta/src/widgets/feed_ad_banner.dart';
 import 'package:atta/src/advertising/banner_slot.dart';
 import 'package:atta/src/advertising/house_video.dart';
+import 'package:atta/src/advertising/native_ad_card.dart';
 import 'package:atta/src/advertising/yandex_banner.dart';
 
+class _RoutePolicy extends AdConfig {
+  _RoutePolicy()
+      : super.preview({
+          'config': {'requests': 1}
+        });
+  @override
+  String? get carouselUnit => 'demo-banner-yandex';
+}
+
 void main() {
+  test('banner refresh shares the cap and has one priority slot', () {
+    final config = AdConfig.preview({
+      'config': {'requests': 3}
+    });
+    addTearDown(config.dispose);
+    expect(config.reserveBanner(), isTrue);
+    expect(config.reserveNative(), isTrue);
+    expect(config.reserveNative(), isFalse);
+    expect(config.reserveBanner(), isTrue);
+    expect(config.reserveBanner(), isFalse);
+  });
+
+  test('daily external counters persist separately and ignore past days',
+      () async {
+    SharedPreferences.setMockInitialValues({
+      'atta.preview.ads.banner': ['2000-01-01', '40'],
+    });
+    final stats = AdDiagnostics();
+    await stats.count('banner');
+    await stats.count('native');
+    await stats.count('nativeClick');
+    expect(await AdDiagnostics().today(),
+        'Баннеры · показы 1 · клики 0\nКарточки · показы 1 · клики 1');
+  });
+
+  testWidgets('banner state survives 20 routes, inactive and background',
+      (tester) async {
+    final policy = _RoutePolicy();
+    addTearDown(policy.dispose);
+    expect(policy.reserve(), isTrue); // No SDK or network in a widget test.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+      body: BannerSlot(
+          policy: policy,
+          ad: null,
+          active: true,
+          open: (_) {},
+          fit: BoxFit.cover),
+    )));
+    await tester.pumpAndSettle();
+    final finder = find.byType(YandexBanner, skipOffstage: false);
+    final initial = tester.state(finder);
+    final bounds = tester.getRect(finder);
+    final nav = tester.state<NavigatorState>(find.byType(Navigator));
+    for (var i = 0; i < 20; i++) {
+      nav.push(MaterialPageRoute<void>(builder: (_) => const Scaffold()));
+      await tester.pumpAndSettle();
+      expect(tester.widget<YandexBanner>(finder).active, isFalse);
+      expect(find.byType(YandexBanner), findsNothing);
+      nav.pop();
+      await tester.pumpAndSettle();
+      expect(tester.state(finder), same(initial));
+      expect(tester.getRect(finder), bounds);
+      expect(tester.widget<YandexBanner>(finder).active, isTrue);
+    }
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.paused,
+      AppLifecycleState.resumed
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+      // Flutter suspends normal frames while paused. Inspect the pending layout.
+      if (state == AppLifecycleState.paused) {
+        tester.binding.scheduleForcedFrame();
+      }
+      await tester.pump();
+      expect(tester.state(finder), same(initial));
+      expect(find.byType(YandexBanner),
+          state == AppLifecycleState.paused ? findsNothing : findsOneWidget);
+    }
+    expect(policy.networkViews, 0);
+  });
+
+  testWidgets('no budget and no house ad leave no blank banner space',
+      (tester) async {
+    final policy = _RoutePolicy();
+    addTearDown(policy.dispose);
+    policy.reserve();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    for (var i = 0; i < 5; i++) {
+      await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+              body: Column(children: [
+        BannerSlot(
+            policy: policy,
+            ad: null,
+            active: true,
+            refresh: i,
+            open: (_) {},
+            fit: BoxFit.cover),
+        const Text('feed')
+      ]))));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.text('feed')).dy, 0);
+    }
+    expect(policy.networkViews, 0);
+  });
+
+  testWidgets('admin rotation toggles the visible house timer on and off',
+      (tester) async {
+    final control = VisibilityDetectorController.instance;
+    final old = control.updateInterval;
+    control.updateInterval = Duration.zero;
+    FeedAdBanner.debugImageReadyResolver = (context, url) async {};
+    FeedAdBanner.debugImageBuilder = (_, url) => Text(url);
+    addTearDown(() {
+      control.updateInterval = old;
+      FeedAdBanner.debugImageReadyResolver = null;
+      FeedAdBanner.debugImageBuilder = null;
+    });
+    final config = <String, dynamic>{
+      'rotate': false,
+      'slides': ['house', 'house', 'house'],
+      'houseShare': 100,
+    };
+    final policy = AdConfig.preview({
+      'config': config,
+      'slides': [
+        for (final id in ['a', 'b'])
+          {
+            'id': id,
+            'is_active': true,
+            'image_url': 'https://example.invalid/$id.jpg'
+          }
+      ]
+    });
+    addTearDown(policy.dispose);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    Widget screen() => MaterialApp(
+        home: Scaffold(
+            body: BannerSlot(
+                active: true,
+                ad: policy.slides.first,
+                policy: policy,
+                open: (_) {},
+                fit: BoxFit.cover)));
+    String current() =>
+        tester.widget<FeedAdBanner>(find.byType(FeedAdBanner)).ad.id;
+    await tester.pumpWidget(screen());
+    control.notifyNow();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 10));
+    expect(current(), 'a');
+    config['rotate'] = true;
+    await tester.pumpWidget(screen());
+    await tester.pump(const Duration(seconds: 6));
+    expect(current(), 'b');
+    config['rotate'] = false;
+    await tester.pumpWidget(screen());
+    await tester.pump(const Duration(seconds: 20));
+    expect(current(), 'b');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  test('preview separates SDK failures, rejected creatives and impressions',
+      () {
+    final stats = AdDiagnostics();
+    stats.received(410, 100, 410, 141, 3);
+    expect(stats.banner, contains('1230 × 300'));
+    stats.home.event('SDK creative loaded');
+    stats.home.event('layout: CTA too wide');
+    stats.category.event('SDK load failed (code 1)');
+    stats.category.event('SDK no fill');
+    expect(stats.category.noFill, 1);
+    expect(stats.home.received, 1);
+    expect(stats.home.rejected, 1);
+    expect(stats.home.impressions, 0);
+    expect(stats.category.errors, 1);
+    expect(stats.category.rejected, 0);
+  });
   test('carousel balances confirmed impressions and supports both extremes',
       () {
     final config = {'houseShare': 30};
@@ -73,6 +258,64 @@ void main() {
     settings.clear();
     expect(select(android), isNull);
   });
+  test('all six real units are remote-configured, never served by demo', () {
+    final settings = <String, dynamic>{
+      'external': true,
+      'yandex': true,
+      'test': false,
+      'minBuild': 39,
+      'rollout': 1,
+      'ios': {
+        'enabled': true,
+        'carousel': 'R-M-20650548-1',
+        'home': 'R-M-20650548-3',
+        'category': 'R-M-20650548-5',
+      },
+      'android': {
+        'enabled': true,
+        'carousel': 'R-M-20660376-1',
+        'home': 'R-M-20660376-2',
+        'category': 'R-M-20660376-4',
+      },
+    };
+    for (final (os, key) in [
+      (TargetPlatform.iOS, 'ios'),
+      (TargetPlatform.android, 'android'),
+    ]) {
+      for (final slot in ['carousel', 'home', 'category']) {
+        String? unit({bool verified = true, int build = 39, int cohort = 0}) =>
+            AdConfig.selectUnit(settings,
+                slot: slot,
+                os: os,
+                build: build,
+                cohort: cohort,
+                demo: !verified,
+                verified: verified);
+        expect(unit(), (settings[key] as Map)[slot]);
+        expect(unit(verified: false), isNull);
+        expect(unit(build: 38), isNull);
+        expect(unit(cohort: 1), isNull);
+        settings['external'] = false;
+        expect(unit(), isNull);
+        settings['external'] = true;
+        settings['test'] = true;
+        expect(unit(), isNull);
+        settings['test'] = false;
+      }
+    }
+  });
+
+  test('native staging ends once the view mounts or the ticket is released',
+      () {
+    final mounted = NativeTicket();
+    expect(mounted.awaitingMount, isTrue);
+    expect(mounted.markMounted(), isTrue);
+    expect(mounted.awaitingMount, isFalse);
+    expect(mounted.markMounted(), isFalse);
+    final skipped = NativeTicket()..release();
+    expect(skipped.awaitingMount, isFalse);
+    expect(skipped.markMounted(), isFalse);
+  });
   test('no config, disabled house, video fallback and bounded requests', () {
     final raw = <String, dynamic>{};
     final ads = AdConfig.preview(raw);
@@ -123,6 +366,35 @@ void main() {
     expect(seen, 1);
     await tester.pump(const Duration(seconds: 4));
     expect(seen, 1);
+  });
+
+  testWidgets('a native remount invalidates only its owning insertion once',
+      (tester) async {
+    final ticket = NativeTicket();
+    final other = NativeTicket();
+    var invalidated = 0;
+    var otherInvalidated = 0;
+    ticket.onUnavailable(() => invalidated++);
+    other.onUnavailable(() => otherInvalidated++);
+    Future<void> signal(String id) async {
+      await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+        NativeTicket.channel.name,
+        const StandardMethodCodec()
+            .encodeMethodCall(MethodCall('nativeUnavailable', id)),
+        null,
+      );
+    }
+
+    await tester.runAsync(() async {
+      await signal('unknown');
+      await signal(ticket.id);
+      await signal(ticket.id);
+      other.release();
+      await signal(other.id);
+    });
+    expect(invalidated, 1);
+    expect(otherInvalidated, 0);
+    ticket.release();
   });
 
   testWidgets('exhausted network budget shows house fallback without SDK',

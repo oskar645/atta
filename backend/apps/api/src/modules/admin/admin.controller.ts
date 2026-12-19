@@ -32,6 +32,16 @@ export class AdminController {
     private readonly supportService: SupportService,
   ) {}
 
+  @Get('automation/:kind')
+  automation(@Param('kind') kind:string) {
+    return this.adminService.automation(kind);
+  }
+
+  @Post('automation/:kind')
+  setAutomation(@Param('kind') kind:string,@Body() body:Record<string,unknown>,@CurrentUser() user:AuthenticatedUser) {
+    return this.adminService.automation(kind,body,user.userId);
+  }
+
   @Get('dashboard/stats')
   getDashboardStats() {
     return this.adminService.getDashboardStats();

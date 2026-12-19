@@ -1,3 +1,4 @@
+import 'package:atta/src/widgets/listing_promotion_badges.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -684,6 +685,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('VIP товар'), findsOneWidget);
+      expect(find.byType(VipCrownTile), findsOneWidget);
 
       await _dragHomeUntilVisible(tester, find.text('Товар 12'));
       expect(find.text('Товар 12'), findsOneWidget);

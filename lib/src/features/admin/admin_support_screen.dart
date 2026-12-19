@@ -1,3 +1,6 @@
+import 'automation_screen.dart';
+import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -410,7 +413,9 @@ class _AdminTicketScreenState extends State<AdminTicketScreen> {
   }
 
   /// Короткие названия + длинный текст (вставляем в поле без автоотправки).
-  final List<Map<String, String>> _quickReplies = const [
+  bool _instant = false;
+  String _prefsKey = 'atta.replies';
+  final List<Map<String, String>> _quickReplies = [
     {
       'label': 'Приветствие',
       'text': 'Здравствуйте! 👋 Спасибо за обращение в поддержку. Мы получили ваше сообщение и уже начали разбираться. '
@@ -440,11 +445,44 @@ class _AdminTicketScreenState extends State<AdminTicketScreen> {
       'text':
           'Здравствуйте! 👋 Ваше объявление находится на модерации. После проверки и одобрения оно автоматически появится в приложении ATTA. Благодарим за ожидание!',
     },
+    {
+      'label': 'Добавить авто',
+      'text':
+          'Здравствуйте! Чтобы разместить автомобиль в ATTA, выполните следующие шаги.\n\n1. Откройте «Мои объявления» и нажмите «+».\n2. Выберите «Транспорт» → «Легковые автомобили».\n3. Укажите марку, модель, год и характеристики.\n4. Добавьте фотографии, описание, город, цену и контактные данные.\n5. Нажмите «Опубликовать».\n\nПосле одобрения объявление появится в ленте. Если возникнут сложности, напишите, на каком шаге остановились.'
+    },
+    {
+      'label': 'Разместить',
+      'text':
+          'Откройте «Мои объявления» → «+». Выберите категорию и подкатегорию, заполните обязательные поля, добавьте фотографии и нажмите «Опубликовать».'
+    },
+    {
+      'label': 'Изменить объявление',
+      'text':
+          'В разделе «Мои объявления» откройте нужное объявление, выберите редактирование и сохраните изменения. Объявление может вернуться на проверку.'
+    },
+    {
+      'label': 'Отклонено',
+      'text':
+          'Откройте объявление в разделе «Мои объявления» и проверьте причину отклонения. Исправьте указанные данные и отправьте объявление повторно. Если причина непонятна, пришлите скриншот.'
+    },
+    {
+      'label': 'Фото',
+      'text':
+          'Проверьте доступ ATTA к фотографиям в настройках телефона и подключение к интернету. Попробуйте загрузить одно фото. Если ошибка повторится, пришлите скриншот.'
+    },
+    {
+      'label': 'Код входа',
+      'text':
+          'Проверьте номер телефона и доступность сети. Дождитесь окончания таймера и запросите код ещё раз. Никому не сообщайте код, даже поддержке.'
+    },
   ];
 
   @override
   void initState() {
     super.initState();
+    _prefsKey =
+        'atta.replies.${context.read<AuthService?>()?.currentUser?.uid ?? "admin"}';
+    unawaited(_restoreReplies());
     _messagesStream = context.read<SupportService>().streamAdminMessages(
           widget.ticketId,
         );
@@ -476,7 +514,7 @@ class _AdminTicketScreenState extends State<AdminTicketScreen> {
         ticketId: widget.ticketId,
         text: t,
       );
-      _text.clear();
+      if (mounted && _text.text.trim() == t) _text.clear();
     } catch (e) {
       if (!mounted) return;
       showAppSnack(context, 'Ошибка отправки: $e', isError: true);
@@ -485,7 +523,89 @@ class _AdminTicketScreenState extends State<AdminTicketScreen> {
     }
   }
 
+  Future<void> _restoreReplies() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    final saved = prefs.getStringList(_prefsKey);
+    setState(() {
+      _instant = prefs.getBool('$_prefsKey.instant') ?? false;
+      if (saved != null) {
+        _quickReplies
+          ..clear()
+          ..addAll(
+              saved.map((v) => Map<String, String>.from(jsonDecode(v) as Map)));
+      }
+    });
+  }
+
+  Future<void> _saveReplies() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(
+        _prefsKey, _quickReplies.map(jsonEncode).toList());
+    await prefs.setBool('$_prefsKey.instant', _instant);
+  }
+
+  Future<void> _editReply([Map<String, String>? item]) async {
+    var label = item?['label'] ?? '', body = item?['text'] ?? '';
+    final action = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+                title: Text(item == null ? 'Новый шаблон' : 'Изменить шаблон'),
+                content: SingleChildScrollView(
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  TextFormField(
+                      initialValue: label,
+                      onChanged: (v) => label = v,
+                      maxLength: 32,
+                      decoration: const InputDecoration(labelText: 'Кнопка')),
+                  TextFormField(
+                      initialValue: body,
+                      onChanged: (v) => body = v,
+                      minLines: 3,
+                      maxLines: 8,
+                      maxLength: 1500,
+                      decoration: const InputDecoration(labelText: 'Ответ')),
+                ])),
+                actions: [
+                  if (item != null)
+                    TextButton(
+                        onPressed: () => Navigator.pop(ctx, 'delete'),
+                        child: const Text('Удалить')),
+                  TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('Отмена')),
+                  FilledButton(
+                      onPressed: () {
+                        if (label.trim().isNotEmpty && body.trim().isNotEmpty) {
+                          Navigator.pop(ctx, 'save');
+                        }
+                      },
+                      child: const Text('Сохранить'))
+                ]));
+    if (action == null || !mounted) return;
+    setState(() {
+      if (action == 'delete') {
+        _quickReplies.remove(item);
+        return;
+      }
+      final value = {'label': label.trim(), 'text': body.trim()};
+      if (item == null) {
+        _quickReplies.add(value);
+      } else {
+        item.addAll(value);
+      }
+    });
+    await _saveReplies();
+  }
+
   void _applyQuickReply(String value) {
+    if (_instant && _text.text.isEmpty) {
+      unawaited(_send(value));
+      return;
+    }
+    if (_text.text.isNotEmpty) {
+      value = '${_text.text}\n$value';
+    }
     _text.text = value;
     _text.selection = TextSelection.fromPosition(
       TextPosition(offset: _text.text.length),
@@ -668,6 +788,7 @@ class _AdminTicketScreenState extends State<AdminTicketScreen> {
           return Padding(
             padding: const EdgeInsets.only(right: 8),
             child: OutlinedButton(
+              onLongPress: _sending ? null : () => _editReply(q),
               onPressed: _sending ? null : () => _applyQuickReply(text),
               child: Text(label),
             ),
@@ -681,6 +802,38 @@ class _AdminTicketScreenState extends State<AdminTicketScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        actions: [
+          PopupMenuButton<String>(
+              tooltip: 'Настройки ответов',
+              onSelected: (value) {
+                if (value == 'new') _editReply();
+                if (value == 'auto') {
+                  Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (_) =>
+                              const AutomationScreen(greeting: true)));
+                }
+                if (value == 'instant') {
+                  setState(() => _instant = !_instant);
+                  unawaited(_saveReplies());
+                }
+              },
+              itemBuilder: (_) => [
+                    const PopupMenuItem(
+                        value: 'auto', child: Text('Автоответ поддержки')),
+                    const PopupMenuItem(
+                        value: 'new', child: Text('Добавить шаблон')),
+                    CheckedPopupMenuItem(
+                        value: 'instant',
+                        checked: _instant,
+                        child: const Text('Отправлять одним нажатием')),
+                    const PopupMenuItem(
+                        enabled: false,
+                        child: Text(
+                            'Удерживайте шаблон для правки. Шаблоны сохраняются на этом телефоне.')),
+                  ])
+        ],
         title: InkWell(
           borderRadius: BorderRadius.circular(8),
           onTap: _openUserProfile,
@@ -794,6 +947,11 @@ class _AdminTicketScreenState extends State<AdminTicketScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.end,
                                 children: [
+                                  if (m['auto_reply'] == true)
+                                    const Text('Автоответ',
+                                        style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w600)),
                                   if (imageUrl.isNotEmpty)
                                     _messageImage(imageUrl),
                                   if (deleted)
@@ -853,17 +1011,25 @@ class _AdminTicketScreenState extends State<AdminTicketScreen> {
                                       ),
                                       if (isAdmin && !failed) ...[
                                         const SizedBox(width: 4),
-                                        Icon(
-                                          read ? Icons.done_all : Icons.done,
-                                          size: 16,
-                                          color: read
-                                              ? Theme.of(context)
-                                                  .colorScheme
-                                                  .primary
-                                              : Theme.of(context)
-                                                  .colorScheme
-                                                  .outline,
-                                        ),
+                                        Tooltip(
+                                            message: read
+                                                ? 'Просмотрено ${DateTime.tryParse(m["read_at"].toString())?.toLocal().toString().split(".").first ?? ""}'
+                                                : 'Отправлено',
+                                            child: Icon(
+                                              m['local_status'] == 'pending'
+                                                  ? Icons.schedule
+                                                  : read
+                                                      ? Icons.done_all
+                                                      : Icons.done,
+                                              size: 16,
+                                              color: read
+                                                  ? Theme.of(context)
+                                                      .colorScheme
+                                                      .primary
+                                                  : Theme.of(context)
+                                                      .colorScheme
+                                                      .outline,
+                                            )),
                                       ],
                                     ],
                                   ),
@@ -891,6 +1057,9 @@ class _AdminTicketScreenState extends State<AdminTicketScreen> {
             ),
           ),
 
+          if (_instant)
+            const Text('Быстрые ответы отправляются сразу',
+                style: TextStyle(fontSize: 12)),
           // ===== БЫСТРЫЕ ОТВЕТЫ =====
           SafeArea(
             top: false,

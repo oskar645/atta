@@ -18,6 +18,26 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
   });
 
+  test('favorite total includes later pages and follows local removals',
+      () async {
+    final api = _FakeFavoritesApi(favoriteIds: {'one'});
+    final service = FavoritesService(api: api);
+    api.listCompleter = Completer<Map<String, dynamic>>()
+      ..complete({
+        'favorite_ids': ['one'],
+        'total': 87,
+        'hasMore': true,
+        'nextCursor': 'next',
+      });
+    await service.getFavoriteIdsPage(uid: 'user', resetCache: true);
+    expect(service.favoriteTotal('user').value, 87);
+    await service.toggleFavorite(
+        uid: 'user', listingId: 'one', makeFavorite: false);
+    expect(service.favoriteTotal('user').value, 86);
+    service.resetSession();
+    expect(service.favoriteTotal('user').value, 0);
+  });
+
   test('toggleFavorite updates Timeweb cache optimistically', () async {
     final api = _FakeFavoritesApi(
       favoriteIds: <String>{'listing-1'},

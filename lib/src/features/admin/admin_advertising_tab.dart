@@ -6,15 +6,28 @@ import 'admin_top_banners_tab.dart';
 class AdminAdvertisingTab extends StatelessWidget {
   const AdminAdvertisingTab({super.key});
   @override
-  Widget build(BuildContext context) => const DefaultTabController(
+  Widget build(BuildContext context) => DefaultTabController(
         length: 3,
         child: Column(children: [
-          TabBar(isScrollable: true, tabs: [
-            Tab(text: 'Верхние баннеры'),
-            Tab(text: 'Баннеры под поиском'),
-            Tab(text: 'Управление')
-          ]),
-          Expanded(
+          LayoutBuilder(builder: (context, constraints) {
+            final fontSize = (constraints.maxWidth / 32).clamp(10.0, 14.0);
+            return TabBar(
+              labelPadding: const EdgeInsets.symmetric(horizontal: 2),
+              labelStyle: TextStyle(fontSize: fontSize),
+              unselectedLabelStyle: TextStyle(fontSize: fontSize),
+              tabs: [
+                for (final label in const [
+                  'Верхние баннеры',
+                  'Баннеры под поиском',
+                  'Управление',
+                ])
+                  Tab(
+                    child: Text(label, textAlign: TextAlign.center, maxLines: 2),
+                  ),
+              ],
+            );
+          }),
+          const Expanded(
               child: TabBarView(children: [
             AdminTopBannersTab(),
             AdminAdsTab(),

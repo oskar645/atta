@@ -584,3 +584,21 @@ test('own admin message is soft deleted without exposing old text', async () => 
   assert.equal(result.item.text, '');
   assert.equal(result.item.deleted_at, now.toISOString());
 });
+
+test('first question precedes optional greeting and remains unread for staff',async()=>{
+ for(const enabled of [true,false]){
+  const service=createService({
+    auditLog:{findFirst:async()=>({metadata:{enabled,text:'Ответ'}})},
+    supportTicket:{create:async({data}:any)=>{
+      assert.equal(data.unreadForAdmin,true);
+      const rows=data.messages.create;
+      assert.equal(rows.length,enabled?2:1);
+      assert.equal(rows[0].sender,'USER');
+      if(enabled)assert.ok(rows[1].createdAt>rows[0].createdAt);
+      return createTicket({messages:rows.map((v:any)=>createMessage(v))});
+    }},
+  });
+  const result=await service.createTicket({role:'user',sessionId:'s',userId:'u'},{text:'Вопрос'});
+  if(enabled)assert.equal(result.items[1].auto_reply,true);
+ }
+});

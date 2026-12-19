@@ -34,7 +34,48 @@ class SupportScreen extends StatefulWidget {
   State<SupportScreen> createState() => _SupportScreenState();
 }
 
-class _SupportScreenState extends State<SupportScreen> {
+class _SupportScreenState extends State<SupportScreen>
+    with WidgetsBindingObserver {
+  final _viewport = GlobalKey();
+  final _receipts = <String, GlobalKey>{};
+  List<Map<String, dynamic>> _messages = const [];
+  bool _scheduled = false;
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _checkVisible();
+  }
+
+  void _checkVisible() {
+    if (_scheduled) return;
+    _scheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scheduled = false;
+      final ticket = _ticketId;
+      if (!mounted ||
+          ticket == null ||
+          ModalRoute.of(context)?.isCurrent != true ||
+          WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+        return;
+      }
+      final box = _viewport.currentContext?.findRenderObject();
+      if (box is! RenderBox || !box.hasSize) return;
+      final bounds = box.localToGlobal(Offset.zero) & box.size;
+      final seen = _messages.where((m) {
+        final bubble = _receipts[m['id']]?.currentContext?.findRenderObject();
+        if (bubble is! RenderBox || !bubble.attached || !bubble.hasSize) {
+          return false;
+        }
+        final rect = bubble.localToGlobal(Offset.zero) & bubble.size;
+        return bounds.intersect(rect).height >=
+            rect.height.clamp(1.0, bounds.height.clamp(1.0, 160.0)) * .6;
+      }).toList();
+      if (seen.isNotEmpty) {
+        unawaited(
+            context.read<SupportService>().markAdminMessagesRead(ticket, seen));
+      }
+    });
+  }
+
   static const List<String> _ruMonthsGenitive = <String>[
     'января',
     'февраля',
@@ -68,6 +109,7 @@ class _SupportScreenState extends State<SupportScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _ownerUid = context.read<AuthService>().currentUser?.uid ?? '';
     final draft = widget.initialDraftText?.trim() ?? '';
     if (draft.isNotEmpty) {
@@ -80,6 +122,7 @@ class _SupportScreenState extends State<SupportScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _draftSaveTimer?.cancel();
     unawaited(_saveLocalDraft());
     _text.dispose();
@@ -567,37 +610,39 @@ class _SupportScreenState extends State<SupportScreen> {
                   ),
                 ),
               ),
-            _SupportMessageBubble(
-              message: m,
-              timeText: _formatTime(createdAt),
-              onOpenImage: _openImageFullScreen,
-              onRetry: (m['local_status'] ?? '').toString() == 'failed'
-                  ? () async {
-                      if (_ticketId == null) {
-                        await _retryDraftMessage(m);
-                        return;
-                      }
-                      final support = context.read<SupportService>();
-                      final messenger = ScaffoldMessenger.of(context);
-                      final ticketId = _ticketId!;
-                      final messageId = (m['id'] ?? '').toString();
-                      try {
-                        await support.retryMessage(
-                          ticketId: ticketId,
-                          messageId: messageId,
-                        );
-                      } catch (error) {
-                        messenger.showSnackBar(
-                          SnackBar(
-                            content: Text(_supportErrorText(error)),
-                            behavior: SnackBarBehavior.floating,
-                            backgroundColor: Colors.red.shade700,
-                          ),
-                        );
-                      }
-                    }
-                  : null,
-            ),
+            KeyedSubtree(
+                key: _receipts[m["id"]],
+                child: _SupportMessageBubble(
+                  message: m,
+                  timeText: _formatTime(createdAt),
+                  onOpenImage: _openImageFullScreen,
+                  onRetry: (m['local_status'] ?? '').toString() == 'failed'
+                      ? () async {
+                          if (_ticketId == null) {
+                            await _retryDraftMessage(m);
+                            return;
+                          }
+                          final support = context.read<SupportService>();
+                          final messenger = ScaffoldMessenger.of(context);
+                          final ticketId = _ticketId!;
+                          final messageId = (m['id'] ?? '').toString();
+                          try {
+                            await support.retryMessage(
+                              ticketId: ticketId,
+                              messageId: messageId,
+                            );
+                          } catch (error) {
+                            messenger.showSnackBar(
+                              SnackBar(
+                                content: Text(_supportErrorText(error)),
+                                behavior: SnackBarBehavior.floating,
+                                backgroundColor: Colors.red.shade700,
+                              ),
+                            );
+                          }
+                        }
+                      : null,
+                )),
           ],
         );
       },
@@ -651,11 +696,26 @@ class _SupportScreenState extends State<SupportScreen> {
             );
           }
           final items = snap.data!;
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (!mounted || _ticketId == null) return;
-            unawaited(support.markAdminMessagesRead(_ticketId!, items));
-          });
-          return _buildMessageList(items);
+          _messages = items
+              .where((m) =>
+                  m['sender'] == 'admin' &&
+                  m['read_at'] == null &&
+                  m['deleted_at'] == null &&
+                  m['id'] is String)
+              .toList();
+          final ids = _messages.map((m) => m['id'] as String).toSet();
+          _receipts.removeWhere((k, v) => !ids.contains(k));
+          for (final id in ids) {
+            _receipts.putIfAbsent(id, () => GlobalKey());
+          }
+          _checkVisible();
+          return NotificationListener<ScrollNotification>(
+              onNotification: (_) {
+                _checkVisible();
+                return false;
+              },
+              child: SizedBox.expand(
+                  key: _viewport, child: _buildMessageList(items)));
         },
       );
     }

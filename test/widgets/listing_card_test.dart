@@ -1,3 +1,4 @@
+import 'package:atta/src/widgets/listing_promotion_badges.dart';
 import 'dart:typed_data';
 
 import 'package:atta/src/models/listing.dart';
@@ -384,6 +385,7 @@ void main() {
     await tester.pump();
 
     expect(find.text('VIP'), findsOneWidget);
+    expect(find.byType(VipCrown), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

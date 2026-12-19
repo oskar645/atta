@@ -4,8 +4,19 @@ import 'package:provider/provider.dart';
 import 'package:atta/src/services/chat_socket_service.dart';
 import 'package:atta/src/services/usage_analytics_service.dart';
 
+enum AdminUsageMetric { guests, totalOpens, messages }
+
 class AdminUsageAnalytics extends StatefulWidget {
-  const AdminUsageAnalytics({super.key, this.load, this.data});
+  const AdminUsageAnalytics({super.key, this.load, this.data}) : metric = null;
+  const AdminUsageAnalytics.card({
+    super.key,
+    required Map<String, dynamic> data,
+    required AdminUsageMetric metric,
+  })  : data = data,
+        metric = metric,
+        load = null;
+
+  final AdminUsageMetric? metric;
   final Future<Map<String, dynamic>> Function()? load;
   final Map<String, dynamic>? data;
   @override
@@ -138,7 +149,9 @@ class _AdminUsageAnalyticsState extends State<AdminUsageAnalytics>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _reload(automatic: true);
+    if (widget.data == null && state == AppLifecycleState.resumed) {
+      _reload(automatic: true);
+    }
   }
 
   @override
@@ -221,6 +234,11 @@ class _AdminUsageAnalyticsState extends State<AdminUsageAnalytics>
             ),
           ),
         );
+
+    final metric = widget.metric;
+    if (metric != null) {
+      return summary(_blocks.singleWhere((b) => b.primaryMetric == metric.name));
+    }
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (_failed)

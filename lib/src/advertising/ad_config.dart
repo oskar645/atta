@@ -19,10 +19,31 @@ class AdConfig extends ChangeNotifier with WidgetsBindingObserver {
   DateTime? _received;
   Map _value = const {};
   int _build = 0;
+  int _highestVersion = -1;
+  int? get revision => _value['version'] as int?;
   int _cohort = 100;
   static const verified =
       kReleaseMode && bool.fromEnvironment('ATTA_ADS_VERIFIED');
   static const demo = kDebugMode && bool.fromEnvironment('ATTA_ADS_DEMO');
+  bool get localTuning =>
+      demo &&
+      const bool.fromEnvironment('ATTA_ADS_LOCAL_TUNING') &&
+      config['test'] == true &&
+      config['localTuning'] == true;
+
+  // The verified release uses the same presentation and scheduling as the
+  // isolated preview. Unit selection still requires the server's real gates.
+  bool get compactAds => verified || localTuning;
+
+  // Opt-in only for a locally signed iPhone preview. No server writes.
+  bool get iosSpacingPreview =>
+      verified &&
+      defaultTargetPlatform == TargetPlatform.iOS &&
+      const bool.fromEnvironment('ATTA_IPHONE_PREVIEW_TWO');
+  int get screenLimit => iosSpacingPreview || config['perScreen'] == 2 ? 2 : 1;
+
+  bool nativeInFlight = false;
+
   @visibleForTesting
   AdConfig.preview(Map data, {int build = 1}) {
     _value = data;
@@ -61,15 +82,20 @@ class AdConfig extends ChangeNotifier with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      _start();
-    } else {
+      if (_timer == null || _received == null) _start();
+    } else if (state != AppLifecycleState.inactive) {
       _timer?.cancel();
+      _timer = null;
       events.flush();
     }
   }
 
   Future<void> _fetch() async {
-    if (_loading) return;
+    if (_loading ||
+        _closed ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
     _loading = true;
     try {
       final next = await _api
@@ -77,7 +103,7 @@ class AdConfig extends ChangeNotifier with WidgetsBindingObserver {
           .timeout(const Duration(seconds: 6)) as Map;
       final c = next['config'] as Map;
       if (next['version'] is! int ||
-          next['version'] < (_value['version'] ?? 0) ||
+          next['version'] < _highestVersion ||
           c['external'] is! bool ||
           c['test'] is! bool ||
           c['interval'] is! int ||
@@ -107,6 +133,7 @@ class AdConfig extends ChangeNotifier with WidgetsBindingObserver {
         await prefs.setInt(key, _cohort);
       }
       if (_closed) return;
+      _highestVersion = next['version'] as int;
       _received = DateTime.now();
       if (jsonEncode(_value) != jsonEncode(next)) {
         _value = next;
@@ -193,7 +220,7 @@ class AdConfig extends ChangeNotifier with WidgetsBindingObserver {
     final units = config[platform];
     if (units is! Map || units['enabled'] != true) return null;
     if (config['test'] == true) {
-      if (!demo) return null;
+      if (!demo || verified) return null;
       return slot == 'carousel'
           ? 'demo-banner-yandex'
           : 'demo-native-content-yandex';
@@ -213,13 +240,46 @@ class AdConfig extends ChangeNotifier with WidgetsBindingObserver {
         : null;
   }
 
+  Duration get budgetWait {
+    final max = config['requests'];
+    if (max is! int || _requests < max) return Duration.zero;
+    return const Duration(minutes: 1) - _window.elapsed;
+  }
+
+  bool _bannerRequested = false;
+
+  // Keep the last request for a pull-to-refresh only in a window in which
+  // a network banner actually loaded or was requested. Release it after 45s.
+  Duration get nativeWait {
+    final max = config['requests'];
+    final elapsed = _window.elapsed;
+    if (_bannerRequested &&
+        max is int &&
+        max >= 3 &&
+        _requests == max - 1 &&
+        elapsed.inSeconds < 45) {
+      return const Duration(seconds: 45) - elapsed;
+    }
+    return budgetWait;
+  }
+
+  bool reserveNative() => nativeWait <= Duration.zero && reserve();
+  bool reserveBanner() {
+    if (!reserve()) return false;
+    _bannerRequested = true;
+    return true;
+  }
+
   bool reserve() {
     if (_window.elapsed.inMinutes >= 1) {
       _window.reset();
       _requests = 0;
+      _bannerRequested = false;
     }
     final max = config['requests'];
-    return max is int && max > 0 && max <= 60 && _requests++ < max;
+    if (max is! int || max <= 0 || max > 60 || _requests >= max) return false;
+    _requests++;
+    return true;
   }
 
   @override
